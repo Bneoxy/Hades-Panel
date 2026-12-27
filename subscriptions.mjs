@@ -141,7 +141,7 @@ export function subscriptions(db){
         const {name,secret,cap,hours,exp,disabled,up,down,seconds,link}=record
         db.prepare('INSERT INTO users(id,name,secret,cap,hours,exp,disabled,up,down,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,name,secret,cap,hours,exp,disabled,up,down,seconds)
         db.prepare('INSERT INTO links(id,token) VALUES(?,?)').run(id,link)
-        db.prepare('UPDATE users SET maxConnections=?,inboundKeys=? WHERE id=?').run(record.maxConnections??1,JSON.stringify(record.inbounds),id)
+        db.prepare('UPDATE users SET maxConnections=?,inboundKeys=?,lockedIp=? WHERE id=?').run(record.maxConnections??1,JSON.stringify(record.inbounds),record.lockedIp??'',id)
         db.exec('COMMIT')
         return {restored:true}
       }catch(e){db.exec('ROLLBACK');throw e}

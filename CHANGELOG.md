@@ -1,3 +1,7 @@
+# 0.9.0-alpha
+
+Optional IPv4 lock per client, admin connection and IP rejection log, portable lock settings.
+
 # 0.8.1-alpha
 
 Enter the panel hostname once to request and verify HTTPS automatically.

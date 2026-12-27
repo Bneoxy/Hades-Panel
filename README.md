@@ -1,4 +1,4 @@
-# Hades Panel · 0.8.1-alpha
+# Hades Panel · 0.9.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -76,3 +76,9 @@ Point a DNS-only A record at the VPS. Remove incorrect AAAA records. Keep TCP 80
 ## Connection addresses
 
 Clients > IPs shows current OpenVPN source addresses and up to 100 recent IP and inbound pairs per client, with the most recent connection time. Relays and NAT can hide individual devices. Hades hides entries after seven days and prunes hourly or on startup. Client removal clears that history. Portable backups exclude it. Full server snapshots include the database. Inform users of collection and retention. External replacement profiles cannot report activity here.
+
+## Optional IP lock
+
+Clients > IPs lets an administrator choose a current or recent source IPv4, type one, or unlock. The lock applies to every managed inbound for that account. Existing sessions from other addresses are targeted for disconnect. Clients can still open their private subscription page. A changed public IP can lock out a legitimate client. NAT and relay users may share an IP. Portable backups include configured locks but exclude historical IPs.
+
+Activity log > VPN connection log shows the most recent connection and IP rejection for each client, source and endpoint over seven days, up to 100 rows. This does not track websites or search queries.

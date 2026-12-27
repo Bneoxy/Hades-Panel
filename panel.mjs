@@ -106,8 +106,18 @@ export function main(test=false){
  const visible=user=>instances().filter(x=>allowed(user,x))
  const seen=new Map(),last=new Map(),activePeers=new Map()
  db.exec('CREATE TABLE IF NOT EXISTS peer_history(client TEXT,endpoint TEXT,ip TEXT,connected INTEGER,PRIMARY KEY(client,endpoint,ip)); CREATE INDEX IF NOT EXISTS peer_age ON peer_history(connected)')
+ if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='lockedIp'))
+    db.exec("ALTER TABLE users ADD COLUMN lockedIp TEXT NOT NULL DEFAULT ''")
+ db.exec('CREATE TABLE IF NOT EXISTS ip_blocks(client TEXT,endpoint TEXT,ip TEXT,at INTEGER,PRIMARY KEY(client,endpoint,ip));CREATE INDEX IF NOT EXISTS block_age ON ip_blocks(at)')
+ function rejectPeer(u,slot,peer){
+   const ip=peer.split(':')[0]
+   if(!u.lockedIp||ip===u.lockedIp)return false
+   const x=instances().find(i=>i.slot===slot)
+   if(x&&net.isIPv4(ip))db.prepare('INSERT OR REPLACE INTO ip_blocks VALUES(?,?,?,?)').run(u.id,endpointKey(x),ip,now())
+   return true
+ }
  const cutoff=()=>now()-7*86400
- const prune=()=>db.prepare('DELETE FROM peer_history WHERE connected<?').run(cutoff())
+ const prune=()=>{db.prepare('DELETE FROM peer_history WHERE connected<?').run(cutoff());db.prepare('DELETE FROM ip_blocks WHERE at<?').run(cutoff())}
  prune()
  if(!test)setInterval(prune,3600000).unref()
  function rememberPeer(id,slot,peer,started){
@@ -121,11 +131,12 @@ export function main(test=false){
    const u=one(id)
    if(!u||reason(u)||!visible(u).some(x=>x.slot===slot&&x.enabled)||!/^([0-9.]+):[0-9]+$/.test(peer))return false
    const sid=sessionId(id,slot,peer)
+   if(!net.isIPv4(peer.split(':')[0])||rejectPeer(u,slot,peer))return false
    if(activePeers.has(sid))return true
    if(u.maxConnections>0&&[...activePeers.values()].filter(x=>x.id===id).length>=u.maxConnections)return false
    db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,0,0,0)').run(sid,peer)
    rememberPeer(id,slot,peer,now())
-   activePeers.set(sid,{id,slot,ip:peer.split(':')[0],started:now(),until:now()+12})
+   activePeers.set(sid,{id,slot,peer,ip:peer.split(':')[0],started:now(),until:now()+12})
    return true
  }
  function depart(id,slot,peer,a,b,t){
@@ -189,12 +200,18 @@ export function main(test=false){
  for(const line of data.split('\n')){
  const [kind,id,peer,,,a,b,,start]=line.split('\t')
  if(kind!=='CLIENT_LIST')continue
- if(!one(id))continue
+ const account=one(id)
+ if(!account)continue
+ if(rejectPeer(account,slot,peer)){
+   if(/^[0-9.]+:[0-9]+$/.test(peer))control(slot,'kill '+peer)
+   else kick(id)
+   continue
+ }
  active.add(id)
  const sid=sessionId(id,slot,peer)
  current.add(sid)
  if(!activePeers.has(sid))rememberPeer(id,slot,peer,Number(start))
- activePeers.set(sid,{id,slot,ip:peer.split(':')[0],started:Number(start),until:0})
+ activePeers.set(sid,{id,slot,peer,ip:peer.split(':')[0],started:Number(start),until:0})
  meter(id,peer,+a,+b,now()-Number(start),false,slot)
  if(reason(one(id)))kick(id)
  else if(!visible(one(id)).some(x=>x.slot===slot))control(slot,'kill '+id)
@@ -213,6 +230,25 @@ export function main(test=false){
  if(!root&&!me)return {error:'Invalid access key'}
  if(subscriber&&!['list','profile'].includes(p.action))return {error:'Forbidden'}
  const u=root?one(String(p.id)):me
+ if(root&&p.action==='lockIp'){
+   if(!u)return {error:'Client unavailable'}
+   if(p.ip!==''&&!net.isIPv4(p.ip))return {error:'Enter one IPv4 address without a port.'}
+   if(p.previous!==u.lockedIp)return {error:'IP lock changed. Reopen IPs and retry.'}
+   db.prepare('UPDATE users SET lockedIp=? WHERE id=?').run(p.ip,u.id)
+   db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.ip?'Lock IP':'Unlock IP',u.name)
+   if(p.ip){
+     for(const x of activePeers.values())if(x.id===u.id&&x.ip!==p.ip&&/^([0-9.]+):[0-9]+$/.test(x.peer))
+       control(x.slot,'kill '+x.peer)
+   }
+   return {ok:true}
+ }
+ if(root&&p.action==='ipLog'){
+   return {entries:db.prepare(`
+    SELECT users.name,events.* FROM (
+      SELECT client,endpoint,ip,connected AS at,'Connected' AS outcome FROM peer_history WHERE connected>=?
+      UNION ALL SELECT client,endpoint,ip,at,'IP blocked' FROM ip_blocks WHERE at>=?
+    ) events JOIN users ON users.id=events.client ORDER BY at DESC LIMIT 100`).all(cutoff(),cutoff())}
+ }
  if(root&&p.action==='clientIps'){
    if(!u)return {error:'Client unavailable'}
    const live=[]
@@ -222,10 +258,11 @@ export function main(test=false){
      if(!live.some(y=>y.ip===x.ip&&y.endpoint===endpoint))live.push({ip:x.ip,endpoint,connected:x.started})
    }
    const recent=db.prepare('SELECT ip,endpoint,connected FROM peer_history WHERE client=? AND connected>=? ORDER BY connected DESC LIMIT 100').all(u.id,cutoff())
-   return {live,recent}
+   return {live,recent,lockedIp:u.lockedIp}
  }
  if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled,dns})=>({port,proto,tunnel,enabled,dns:dns.startsWith('vps:')?'vps':dns})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
  if(root&&p.action==='importSub'){
+ if(p.record?.lockedIp!==undefined&&p.record.lockedIp!==''&&!net.isIPv4(p.record.lockedIp))return {error:'Invalid IP lock'}
  const keys=p.record?.inbounds===undefined?instances().map(endpointKey):p.record.inbounds
  if(!validSelection(keys))return {error:'Invalid client assignment. Restore the required inbounds first.'}
  return links.restore({...p.record,inbounds:keys},id=>{
@@ -366,6 +403,7 @@ export function main(test=false){
  fs.rmSync(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline',{force:true})
  }
  for(const [sid,x] of activePeers)if(x.id===u.id)activePeers.delete(sid)
+ db.prepare('DELETE FROM ip_blocks WHERE client=?').run(u.id)
  db.prepare('DELETE FROM peer_history WHERE client=?').run(u.id)
  links.remove(u.id)
  db.prepare('DELETE FROM users WHERE id=?').run(u.id)

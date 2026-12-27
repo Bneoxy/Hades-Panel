@@ -13,3 +13,5 @@ The optional dns field is one or two comma-separated IPv4 addresses or vps for a
 Client save accepts inbounds as a nonempty array of unique protocol:port strings such as tcp:1194. The v2 exportSubs response contains version, inbounds and records. Restore listeners first, then call importSub for each record. Missing assignments in legacy archives use destination listeners.
 
 Admin clientIps accepts id and returns live and recent entries with ip, endpoint and connected (Unix seconds). Subscription tokens cannot request this action. link and rotateLink include origin when a panel domain is set.
+
+Admin lockIp accepts id, ip and previous. Use an empty string for no lock. clientIps returns lockedIp. Admin ipLog returns the last 100 connection and IP rejection summaries.
