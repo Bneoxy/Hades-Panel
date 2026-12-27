@@ -7,11 +7,7 @@ base=$PWD
 [[ ! -e /var/lib/hades && ! -e /opt/hades && ! -e /usr/local/bin/hades && ! -e /etc/openvpn/server/easy-rsa ]] || { echo "Existing installation detected"; exit 1; }
 if compgen -G '/etc/openvpn/server/*.conf' >/dev/null; then echo 'Use a fresh VPS'; exit 1; fi
 source "$base/runtime.sh"
-read -rp 'Public IPv4 or hostname: ' host
-[[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 1
-read -rp 'Protocol [udp/tcp, default udp]: ' proto
-proto=${proto:-udp}
-[[ $proto == udp || $proto == tcp ]]
+choose_endpoint
 read -rp 'Port [1194]: ' port
 port=${port:-1194}
 [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 && $port != 8787 ]]

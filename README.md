@@ -10,7 +10,7 @@ Run this in an interactive SSH terminal on Debian or Ubuntu with Bash, curl, tar
 curl -fsSL https://raw.githubusercontent.com/Bneoxy/Hades-Panel/main/bootstrap.sh | bash
 ```
 
-Enter your public IPv4 or hostname, then press Enter twice for UDP 1194. Allow the chosen VPN port in your provider firewall. Save the admin key printed after startup. Run `sudo hades` for the management menu.
+Hades detects the public IPv4 automatically. Press Enter twice for UDP 1194. Type h at the protocol prompt to replace the detected address with a hostname or another IP. Allow the chosen VPN port in your provider firewall. Save the admin key printed after startup. Run `sudo hades` for the management menu.
 
 The command downloads the current main branch and runs the installer with root privileges. It modifies networking and firewall rules. Take a VM snapshot first. [Review the bootstrap](bootstrap.sh) and [installation details](INSTALLATION.md) before running. Live Linux installation is still unverified.
 

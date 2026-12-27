@@ -8,3 +8,6 @@ Partial implementation across phases 1–12. Native Node modules and plain brows
 
 
 Offline bootstrap fixtures passed for source extraction, Node archive selection, extraction and rejection of modified data.
+
+
+Automatic endpoint discovery uses local routing, bounded HTTPS fallback and a manual override. Offline tests cover all three paths.

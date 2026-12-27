@@ -29,3 +29,23 @@ if (set -e; node_download x64 "$work") >/dev/null 2>&1; then
   exit 1
 fi
 echo 'Bootstrap extraction, runtime selection and checksum rejection passed'
+
+(
+  for value in 10.1.2.3 127.0.0.1 100.64.1.2 192.168.1.3 172.16.0.1 169.254.1.2 999.1.1.1 08.1.1.1 'bad input'; do
+    if public_ipv4 "$value"; then exit 1; fi
+  done
+  ip(){ echo '1.1.1.1 via 10.0.0.1 dev eth0 src 9.9.9.9 uid 0'; }
+  curl(){ return 1; }
+  choose_endpoint <<< ''
+  [[ $host == 9.9.9.9 && $proto == udp ]]
+  choose_endpoint <<< $'h\nvpn.example.org\nTCP'
+  [[ $host == vpn.example.org && $proto == tcp ]]
+  ip(){ echo '1.1.1.1 dev eth0 src 10.0.0.1'; }
+  curl(){ if [[ $* == *ipify* ]]; then echo invalid; else echo 8.8.8.8; fi; }
+  [[ $(detect_ipv4) == 8.8.8.8 ]]
+  ip(){ return 1; }
+  curl(){ return 1; }
+  choose_endpoint <<< $'vpn.example.org\nudp'
+  [[ $host == vpn.example.org && $proto == udp ]]
+  echo 'IPv4 detection, NAT fallback and manual override passed'
+)

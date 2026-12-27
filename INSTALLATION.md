@@ -8,3 +8,6 @@ Use sudo hades for the menu. Available commands are status, start, stop, restart
 
 
 The bootstrap fetches a GitHub source archive without Git and reconnects stdin to the terminal. The installer uses a compatible /usr/bin/node if present. Otherwise on amd64 and arm64 it downloads the latest Node 24 binary from nodejs.org, verifies its published SHA-256 and installs /opt/hades/node. This private runtime requires manual security updates. Other architectures require a preinstalled compatible Node 24+ binary. No external apt repository is added.
+
+
+Hades checks the default IPv4 route first. If the source is private or unavailable, it queries api.ipify.org and then checkip.amazonaws.com over HTTPS. Failed detection prompts for manual entry. On NAT networks the outgoing IP may differ from the inbound address. Type h at the protocol prompt to override it.
