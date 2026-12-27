@@ -87,6 +87,11 @@ $('auth').onsubmit=async e=>{
  await api()
  }catch(err){$('error').textContent=err.message}
 }
+function profileFilename(name){
+ let base=(name||'').trim().replace(/[<>:"/\\|?*\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'_').replace(/\.ovpn$/i,'').replace(/[. ]+$/,'')
+ if(/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(base))base='_'+base
+ return (base||'client')+'.ovpn'
+}
 async function api(action='list',fields={}){
  if(busy){if(action!=='list')$('error').textContent='Another request is running. Please retry.';return false}
  busy=true
@@ -96,7 +101,7 @@ async function api(action='list',fields={}){
  if(d.error){if(d.error==='Invalid access key'&&data){if(data.subscription){data=null;$('portal').hidden=true}else location.reload()};throw Error(d.error)}
  $('error').textContent=''
  if(d.subscription){data=d;portal(d);return true}
- if(d.profile){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d.profile]));a.download=fields.proto==='custom'?'hades.ovpn':'hades-'+fields.proto+'-'+fields.port+'.ovpn';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);return true}
+ if(d.profile){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d.profile]));a.download=profileFilename(data.subscription?data.name:data.users.find(u=>u.id===fields.id)?.name);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);return true}
  if(!data){
    view=d.root?route():0
    if(typeof history!=='undefined')history.replaceState({},'',d.root?pages[view]:'/client')

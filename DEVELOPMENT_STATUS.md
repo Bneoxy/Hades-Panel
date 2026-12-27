@@ -30,3 +30,5 @@ Verified per-client selection and v2 portable migration in two simulated databas
 Simulated client edit and removal, endpoint reassignment, rollback, single-file web export and both backup formats covered locally. Systemd and firewall changes need live verification.
 
 Managed profiles use Nyr protocol spelling and comment filtering. Synthetic TCP and UDP tests compare the entire file before and after a domain override.
+
+Profile downloads use the client name with unsafe filename characters replaced. Simulated panel and subscription downloads preserve profile contents.

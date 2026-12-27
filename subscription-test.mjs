@@ -166,3 +166,22 @@ for(const protocol of ['tcp','udp']){
 }
 console.log('Nyr formatting and byte-for-byte domain-only changes passed')
 }
+
+assert.equal(context.profileFilename('A/B:C'),'A_B_C.ovpn')
+assert.equal(context.profileFilename('NUL'),'_NUL.ovpn')
+assert.equal(context.profileFilename('Alex.ovpn'),'Alex.ovpn')
+let filename
+context.document.createElement=()=>({click(){filename=this.download}})
+context.fetch=async()=>({json:async()=>({profile:'sample'})})
+for(const [state,fields,expected] of [
+ [{users:[{id:'a',name:'Alex'},{id:'b',name:'mobin'}]},{id:'b',proto:'tcp'},'mobin.ovpn'],
+ [{subscription:true,name:'Mina'},{proto:'custom'},'Mina.ovpn'],
+ [{subscription:true,name:'Sam'},{proto:'udp'},'Sam.ovpn']
+]){
+ context.state=state
+ vm.runInContext('data=state',context)
+ assert.ok(await context.api('profile',fields))
+ assert.equal(filename,expected)
+ assert.equal(await downloaded.text(),'sample')
+}
+console.log('Client filenames and unchanged profile contents passed')
