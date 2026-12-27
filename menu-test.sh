@@ -18,3 +18,6 @@ grep -q 'Change HTTPS port' <<< "$out"
 out=$(testport=8443 bash "$work/menu" access)
 grep -q ':8443/' <<< "$out"
 echo 'Panel settings and address display passed'
+
+out=$(testport=8443 bash "$work/menu" ssl <<< 0)
+grep -q "Set or change domain" <<< "$out"

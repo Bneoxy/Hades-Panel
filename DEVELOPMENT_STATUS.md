@@ -1,4 +1,4 @@
-# 0.7.2-alpha · integration pending
+# 0.8.0-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -40,3 +40,5 @@ Added AdGuard and VPS DNS presets with resolver fallback tests. Live resolver re
 Same-host SSH and panel filtering added with a mocked firewall test. Live VPS routing and host policy remain unverified.
 
 Add and Edit inbound share a responsive grid with aligned controls and a separate action row.
+
+Domain certificate setup, renewal hook and admin-only source IP history implemented. Live ACME issuance, renewal and Linux integration remain pending.

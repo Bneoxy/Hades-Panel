@@ -170,3 +170,23 @@ assert.equal(vpsDns(()=>'nameserver 127.0.0.1\nnameserver 169.254.169.254'),'')
 assert.match(config({...old,dns:'vps:8.8.8.8'}),/dhcp-option DNS 8.8.8.8/)
 assert.match(html,/94\.140\.14\.14,94\.140\.15\.15/)
 console.log('AdGuard and VPS resolver fallback passed')
+
+const clientSim=main(true)
+const adminIps=(action,fields={})=>clientSim.api(clientSim.admin,{action,...fields})
+const client=adminIps('save',plan).users[0]
+const peer='192.0.2.44:1122'
+const started=Math.floor(Date.now()/1000)
+assert.ok(clientSim.admit(client.id,8,peer))
+clientSim.recordStatus(8,['CLIENT_LIST',client.id,peer,'10.8.0.2','',1,2,'date',started].join('\t'))
+const ips=()=>adminIps('clientIps',{id:client.id})
+assert.equal(ips().live[0].ip,'192.0.2.44')
+assert.equal(ips().recent[0].endpoint,'udp:1194')
+const subToken=adminIps('link',{id:client.id}).link
+assert.equal(clientSim.api('sub:'+subToken,{action:'clientIps',id:client.id}).error,'Forbidden')
+assert.ok(!JSON.stringify(adminIps('exportSubs')).includes('192.0.2.44'))
+clientSim.depart(client.id,8,peer,1,2,1)
+assert.equal(ips().live.length,0)
+assert.equal(ips().recent.length,1)
+const clock=Date.now
+try{Date.now=()=>clock()+8*86400000;assert.equal(ips().recent.length,0)}finally{Date.now=clock}
+console.log('Admin-only IP history, live disconnect, export exclusion and expiry passed')

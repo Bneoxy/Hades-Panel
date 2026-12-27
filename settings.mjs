@@ -1,7 +1,8 @@
+import {domainName} from './subscriptions.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import fs from 'node:fs'
-import {randomBytes,timingSafeEqual,scrypt,X509Certificate} from 'node:crypto'
+import {randomBytes,timingSafeEqual,scrypt,createPrivateKey,X509Certificate} from 'node:crypto'
 import {promisify} from 'node:util'
 import {execFileSync} from 'node:child_process'
 import {isIPv4} from 'node:net'
@@ -63,21 +64,45 @@ export function certificate(ip){
   return {key,cert,ip}
   }finally{fs.rmSync(file,{force:true});fs.rmdirSync(folder)}
 }
+export function panelOrigin(c){
+  return 'https://'+(c.domain||c.ip)+':'+c.port
+}
+export function trustedPair(domain,key,cert){
+  const leaf=new X509Certificate(cert)
+  if(!leaf.checkHost(domain)||!leaf.checkPrivateKey(createPrivateKey(key))||
+    Date.parse(leaf.validFrom)>Date.now()||Date.parse(leaf.validTo)<=Date.now())throw Error('Certificate mismatch or expired')
+  return {domain,key,cert}
+}
 async function cli([op,arg,port]){
   const old=fs.existsSync(path)?loadSettings():null
   if(op==='init'&&old)throw Error('Already configured')
   if(!old&&op!=='init')throw Error('Run the panel upgrade first')
   const c=old?{...old}:{user:'admin',setup:true}
+  if(op==='validate-domain'||op==='domain'||op==='renew'){
+    if(op==='renew'&&(!c.domain||arg!=='/etc/letsencrypt/live/hades-'+c.domain))return
+    const host=domainName(op==='renew'?c.domain:arg)
+    if(!host||host.length>240)throw Error('Enter a valid panel hostname')
+    if(op==='validate-domain'){console.log(host);return}
+    const dir='/etc/letsencrypt/live/hades-'+host+'/'
+    const pair=trustedPair(host,fs.readFileSync(dir+'privkey.pem','utf8'),fs.readFileSync(dir+'fullchain.pem','utf8'))
+    save({...c,...pair},old)
+    return
+  }
+  if(op==='remove-domain'){
+    save({...c,...certificate(c.ip),domain:null},old)
+    return
+  }
   if(op==='info'){
-    console.log('Panel URL       https://'+c.ip+':'+c.port+'/')
+    console.log('Panel URL       '+panelOrigin(c)+'/')
     console.log('Panel TCP port  '+c.port+' (allow in VPS and provider firewall)')
     console.log('Admin username  '+c.user)
     console.log(c.setup?'Password        admin (public default; change with sudo hades panel)':'Password        custom (reset via sudo hades panel)')
+    console.log('Certificate     '+(c.domain?"Let's Encrypt":'Self-signed IP')+' / expires '+new X509Certificate(c.cert).validTo)
     console.log('TLS SHA-256     '+new X509Certificate(c.cert).fingerprint256)
     console.log('Compare the browser certificate fingerprint before entering credentials.')
     return
   }
-  if(op==='init'||op==='ip')Object.assign(c,certificate(arg))
+  if(op==='init'||op==='ip')Object.assign(c,certificate(arg),{domain:null})
   if(op==='init'||op==='port'){
     const n=Number(op==='port'?arg:port)
     if(!Number.isInteger(n)||n<1024||n>65535)throw Error('Choose a TCP port from 1024 to 65535')

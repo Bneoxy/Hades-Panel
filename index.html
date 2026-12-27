@@ -86,9 +86,11 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 #list td:nth-child(4):before{content:"Hours / expiry"}
 #list td:last-child{grid-column:1/-1}#list .actions{min-width:0}
 }
+#ipHistory{max-height:85vh;overflow:auto}#ipHistory p{padding:10px 0;margin:0;border-bottom:1px solid var(--line)}#ipHistory button{margin-top:18px}
 </style>
 <header><img class=mark src="/logo.svg" alt="Hades"><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Logout</button></header>
 <main><section id=portal hidden></section>
+<dialog id=ipHistory><h2 id=ipTitle>Connection IPs</h2><small>Source addresses seen by OpenVPN. Devices behind the same router or relay can share an IP.</small><h3>Connected now</h3><div id=ipLive></div><h3>Last connected &middot; 7 days</h3><div id=ipRecent></div><form method=dialog><button>Close</button></form></dialog>
 <dialog id=share><div class=picture><img class=mark src="/logo.svg" alt="">SUBSCRIPTION</div><h2 id=shareTitle>Subscription</h2><label>Private download link<input id=url readonly></label><button class=primary id=copyLink>Copy link</button><button id=renewLink>Rotate link</button><p id=notice></p><small>Anyone with this link can download this customer's profile. Keep the same domain and port when migrating servers.</small><hr><h3 id=profileSource></h3><label>Replace with a trusted, self-contained .ovpn file<input type=file accept=".ovpn" id=uploadProfile></label><small>Only the subscription download changes. External VPNs manage their own traffic limits. Existing downloads remain usable until revoked on that server.</small><p><button id=managed>Use Hades profiles</button><button id=doneLink>Done</button></p></dialog>
 <dialog id=migrate><h2>Clients &amp; inbounds</h2><p>One unencrypted file contains clients, usage, limits, subscription tokens, legacy key hashes, inbounds and assignments. Import creates new VPN certificates on this server.</p><small>Custom files, private keys, admin settings and daily history are excluded. Existing customers with matching links or keys are skipped. Keep your original panel domain and port.</small><p></p><strong>Keep this file private. It grants subscription access.</strong><p><button id=exportSubs class=primary>Export backup</button></p><hr><label id=legacyPass hidden>Old encrypted backup password<input type=password id=phrase autocomplete=off></label><label>Import .hades backup<input type=file id=archive accept=".hades"></label><label class=check><input type=checkbox id=keepDomains checked>Restore tunneled domains</label><small>Uncheck to use this server’s VPN address for every restored inbound.</small><button id=importSubs>Restore backup</button><button id=closeTransfer>Close</button><p role=status id=progressText></p></dialog><section id=login><div class=picture role=img aria-label="Hades VPN shield"></div><h1 id=loginHeading>Hades Panel</h1><form id=auth><label id=userField>Admin username<input id=username autocomplete=username></label><label><span id=keyLabel>Password</span><input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form></section>
 <div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Inbounds</button><button>Traffic</button><button>Activity log</button><button>Dashboard</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><section id=hero hidden><small>HADES VPN</small><h2>Server overview</h2><p id=healthSummary></p><div><button id=openClients class=primary>Manage clients</button> <button id=openInbounds>Inbounds</button></div></section><div id=meters hidden></div><div class=row id=stats></div>
@@ -200,7 +202,7 @@ function render(){
  const picks=enabled.filter(x=>u.inbounds.includes(inboundKey(x)))
  const download=root?'<select data-download="'+u.id+'" aria-label="Download client profile"><option value="">Download .ovpn</option>'+picks.map(x=>'<option value="'+x.slot+'">'+inboundLabel(x)+'</option>').join('')+'</select>':'<button data-id="'+u.id+'" data-action="profile">Download .ovpn</button>'
  const btn=(a,t)=>'<button data-id="'+u.id+'" data-action="'+a+'">'+t+'</button>'
- return '<tr><td><strong>'+esc(u.name)+'</strong>'+'<small>'+u.inbounds.map(x=>esc(x.toUpperCase())).join(', ')+'</small><small class=warn>'+u.limit+'</small></td><td><span class="badge '+u.status+'">'+u.status+'</span><small>'+u.connected+' / '+(u.maxConnections||'Unlimited')+' connections</small><small>'+u.connections.join(', ')+'</small></td><td>'+size(u.up+u.down)+' / '+(u.cap?size(u.cap):'∞')+(u.cap?'<progress max="'+u.cap+'" value="'+(u.up+u.down)+'"></progress>':'')+'<small>↑ '+size(u.up)+' ↓ '+size(u.down)+'</small></td><td>'+(u.seconds/3600).toFixed(2)+' / '+(u.hours||'∞')+' h<small>'+(u.exp?new Date(u.exp*1000).toLocaleString():'No expiry')+'</small></td><td><div class=actions>'+(!u.limit&&!demo&&picks.length?download:'')+(root?btn('link','Subscription link')+btn('edit','Edit')+btn('delete','Remove')+'<select aria-label="Manage customer" data-id="'+u.id+'"><option value="">More actions</option><option value="renew">Renew</option><option value="topup">Add GB</option><option value="toggle">'+(u.disabled?'Enable':'Disable')+'</option><option value="reset">Reset usage</option><option value="kick">Disconnect</option></select>':btn('kick','Disconnect'))+'</div></td></tr>'
+ return '<tr><td><strong>'+esc(u.name)+'</strong>'+'<small>'+u.inbounds.map(x=>esc(x.toUpperCase())).join(', ')+'</small><small class=warn>'+u.limit+'</small></td><td><span class="badge '+u.status+'">'+u.status+'</span><small>'+u.connected+' / '+(u.maxConnections||'Unlimited')+' connections</small><small>'+u.connections.join(', ')+'</small></td><td>'+size(u.up+u.down)+' / '+(u.cap?size(u.cap):'∞')+(u.cap?'<progress max="'+u.cap+'" value="'+(u.up+u.down)+'"></progress>':'')+'<small>↑ '+size(u.up)+' ↓ '+size(u.down)+'</small></td><td>'+(u.seconds/3600).toFixed(2)+' / '+(u.hours||'∞')+' h<small>'+(u.exp?new Date(u.exp*1000).toLocaleString():'No expiry')+'</small></td><td><div class=actions>'+(!u.limit&&!demo&&picks.length?download:'')+(root?btn('link','Subscription link')+btn('ips','IPs')+btn('edit','Edit')+btn('delete','Remove')+'<select aria-label="Manage customer" data-id="'+u.id+'"><option value="">More actions</option><option value="renew">Renew</option><option value="topup">Add GB</option><option value="toggle">'+(u.disabled?'Enable':'Disable')+'</option><option value="reset">Reset usage</option><option value="kick">Disconnect</option></select>':btn('kick','Disconnect'))+'</div></td></tr>'
  }).join('')+'</tbody></table>':'No customers in this view.'
 }
 function inboundKey(x){return x.proto+':'+x.port}
@@ -288,8 +290,19 @@ $('list').onchange=e=>{
  x.selectedIndex=0
  customerAction(x.dataset.id,action,label)
 }
+async function showIps(u){
+ try{
+   const {live,recent}=await request('clientIps',{id:u.id})
+   const rows=items=>items.map(x=>'<p><strong>'+esc(x.ip)+'</strong> &middot; '+esc(x.endpoint.toUpperCase())+'<small>'+new Date(x.connected*1000).toLocaleString()+'</small></p>').join('')||'<small>No connections recorded.</small>'
+   $('ipTitle').textContent=u.name+' / Connection IPs'
+   $('ipLive').innerHTML=rows(live)
+   $('ipRecent').innerHTML=rows(recent)
+   $('ipHistory').showModal()
+ }catch(err){$('error').textContent=err.message}
+}
 function customerAction(id,action,label){
  const u=data.users.find(x=>x.id===id)
+ if(action==='ips')return showIps(u)
  if(action==='link')return share(u)
  if(action==='renew'){const days=+prompt('Days to add','30');if(days)api(action,{id,days});return}
  if(action==='topup'){const gb=+prompt('GB to add','10');if(gb)api(action,{id,gb});return}
@@ -325,7 +338,7 @@ async function share(u,rotate=false){
  customerId=u.id
  $('shareTitle').textContent=u.name+' / Subscription'
  $('profileSource').textContent=u.external?'Custom .ovpn':'Managed Hades profiles'
- $('url').value=location.origin+'/#sub/'+result.link
+ $('url').value=(result.origin||(data.demo?location.origin:'https://'+location.host))+'/#sub/'+result.link
  $('notice').textContent=rotate?'Previous link revoked.':''
  $('uploadProfile').value=''
  if(!$('share').open)$('share').showModal()

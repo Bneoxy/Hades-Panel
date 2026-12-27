@@ -1,6 +1,6 @@
 import {hostMonitor,subscriptions,managedProfile,domainName,initInboundDomains} from './subscriptions.mjs'
 import https from 'node:https'
-import {loadSettings,sessions} from './settings.mjs'
+import {loadSettings,sessions,panelOrigin} from './settings.mjs'
 import {available,service,rebind,vpsDns} from './instances.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -63,6 +63,7 @@ function web(tls){
  }catch{res.writeHead(400).end()}
  }
  const server=tls?https.createServer({key:tls.key,cert:tls.cert,minVersion:'TLSv1.2'},serve):http.createServer(serve)
+ if(tls)process.on('message',msg=>{if(msg.renew)server.setSecureContext(msg.renew)})
  server.requestTimeout=15000
  server.headersTimeout=10000
  server.maxConnections=150
@@ -104,6 +105,17 @@ export function main(test=false){
  }
  const visible=user=>instances().filter(x=>allowed(user,x))
  const seen=new Map(),last=new Map(),activePeers=new Map()
+ db.exec('CREATE TABLE IF NOT EXISTS peer_history(client TEXT,endpoint TEXT,ip TEXT,connected INTEGER,PRIMARY KEY(client,endpoint,ip)); CREATE INDEX IF NOT EXISTS peer_age ON peer_history(connected)')
+ const cutoff=()=>now()-7*86400
+ const prune=()=>db.prepare('DELETE FROM peer_history WHERE connected<?').run(cutoff())
+ prune()
+ if(!test)setInterval(prune,3600000).unref()
+ function rememberPeer(id,slot,peer,started){
+   const ip=peer.split(':')[0]
+   if(!net.isIPv4(ip)||!Number.isSafeInteger(started)||started<cutoff()||started>now())return
+   const x=instances().find(x=>x.slot===slot)
+   if(x)db.prepare('INSERT INTO peer_history VALUES(?,?,?,?) ON CONFLICT(client,endpoint,ip) DO UPDATE SET connected=max(connected,excluded.connected)').run(id,endpointKey(x),ip,started)
+ }
  const sessionId=(id,slot,peer)=>id+':'+slot+':'+peer
  function admit(id,slot,peer){
    const u=one(id)
@@ -112,7 +124,8 @@ export function main(test=false){
    if(activePeers.has(sid))return true
    if(u.maxConnections>0&&[...activePeers.values()].filter(x=>x.id===id).length>=u.maxConnections)return false
    db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,0,0,0)').run(sid,peer)
-   activePeers.set(sid,{id,slot,until:now()+12})
+   rememberPeer(id,slot,peer,now())
+   activePeers.set(sid,{id,slot,ip:peer.split(':')[0],started:now(),until:now()+12})
    return true
  }
  function depart(id,slot,peer,a,b,t){
@@ -180,7 +193,8 @@ export function main(test=false){
  active.add(id)
  const sid=sessionId(id,slot,peer)
  current.add(sid)
- activePeers.set(sid,{id,slot,until:0})
+ if(!activePeers.has(sid))rememberPeer(id,slot,peer,Number(start))
+ activePeers.set(sid,{id,slot,ip:peer.split(':')[0],started:Number(start),until:0})
  meter(id,peer,+a,+b,now()-Number(start),false,slot)
  if(reason(one(id)))kick(id)
  else if(!visible(one(id)).some(x=>x.slot===slot))control(slot,'kill '+id)
@@ -199,6 +213,17 @@ export function main(test=false){
  if(!root&&!me)return {error:'Invalid access key'}
  if(subscriber&&!['list','profile'].includes(p.action))return {error:'Forbidden'}
  const u=root?one(String(p.id)):me
+ if(root&&p.action==='clientIps'){
+   if(!u)return {error:'Client unavailable'}
+   const live=[]
+   for(const x of activePeers.values()){
+     if(x.id!==u.id||!x.ip||!net.isIPv4(x.ip)||!online(u.id).some(i=>i.slot===x.slot))continue
+     const endpoint=endpointKey(instances().find(i=>i.slot===x.slot))
+     if(!live.some(y=>y.ip===x.ip&&y.endpoint===endpoint))live.push({ip:x.ip,endpoint,connected:x.started})
+   }
+   const recent=db.prepare('SELECT ip,endpoint,connected FROM peer_history WHERE client=? AND connected>=? ORDER BY connected DESC LIMIT 100').all(u.id,cutoff())
+   return {live,recent}
+ }
  if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled,dns})=>({port,proto,tunnel,enabled,dns:dns.startsWith('vps:')?'vps':dns})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
  if(root&&p.action==='importSub'){
  const keys=p.record?.inbounds===undefined?instances().map(endpointKey):p.record.inbounds
@@ -210,7 +235,7 @@ export function main(test=false){
  if(root&&['link','rotateLink','replaceProfile'].includes(p.action)){
    if(!u)return {error:'Customer unavailable'}
    if(p.action==='replaceProfile')return links.replace(u.id,p.profile)
-   return {link:links.issue(u.id,p.action==='rotateLink')}
+   return {origin:settings?.domain?panelOrigin(settings):undefined,link:links.issue(u.id,p.action==='rotateLink')}
  }
  if(subscriber&&p.action==='list'){
    return {subscription:true,name:u.name,used:u.up+u.down,cap:u.cap,exp:u.exp,limit:reason(u),external:!!links.lookup(u.id)?.replacement,demo,
@@ -341,6 +366,7 @@ export function main(test=false){
  fs.rmSync(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline',{force:true})
  }
  for(const [sid,x] of activePeers)if(x.id===u.id)activePeers.delete(sid)
+ db.prepare('DELETE FROM peer_history WHERE client=?').run(u.id)
  links.remove(u.id)
  db.prepare('DELETE FROM users WHERE id=?').run(u.id)
  db.prepare('DELETE FROM sessions WHERE id LIKE ?').run(u.id+':%')
@@ -357,6 +383,12 @@ export function main(test=false){
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
  child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port}:false)
  child.on('exit',()=>process.exit(1))
+ if(settings)process.on('SIGHUP',()=>{
+   try{
+    const c=loadSettings()
+    if(c.domain&&c.domain===settings.domain&&c.port===settings.port)child.send({renew:{key:c.key,cert:c.cert}})
+   }catch{console.error('Unable to reload panel certificate')}
+ })
  child.on('message',async({id,key,p})=>{
  try{
   if(auth&&p?.action==='login'){

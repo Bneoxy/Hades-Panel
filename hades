@@ -20,11 +20,11 @@ apply_config() (
   web=/var/lib/hades/web.json
   old=$(mktemp /var/lib/hades/.previous.XXXXXXXX)
   trap 'rm -f -- "$old"' EXIT
-  cp "$web" "$old"
+  cp "$web" "$old" || exit 1
   if [[ $1 == password ]]; then
-    printf '%s' "$password" | settings password
+    printf '%s' "$password" | settings password || exit 1
   else
-    settings "$@"
+    settings "$@" || exit 1
   fi
   if systemctl restart hades && "$app/check-web"; then
     echo 'Panel settings updated.'
@@ -36,15 +36,56 @@ apply_config() (
   fi
 )
 
+domain_menu() (
+  local choice host answer
+  access_info
+  echo '1 Set or change domain and issue SSL   2 Return to self-signed IP   0 Back'
+  read -rp 'Domain & SSL [0]: ' choice || return 0
+  case $choice in
+    1)
+      read -rp 'Panel hostname only (panel.example.com): ' host || return 0
+      host=$(settings validate-domain "$host") || return 1
+      echo "Point $host directly to this VPS. TCP 80 must be free and reachable for validation and renewal."
+      echo 'Certbot will request a public certificate and enable automatic renewal. Hades will restart.'
+      read -rp 'Continue [y/N]? ' answer || return 0
+      case ${answer,,} in y|yes) ;; *) return 0;; esac
+      if [[ -n $(ss -Hlnt 'sport = :80') ]]; then
+        echo 'TCP 80 is busy. No service was stopped. Use a reverse proxy or free this port.' >&2
+        return 1
+      fi
+      if [[ ! -x /usr/bin/certbot ]]; then
+        apt-get update || return 1
+        apt-get install -y certbot || return 1
+      fi
+      /usr/bin/certbot certonly --standalone --keep-until-expiring --cert-name "hades-$host" -d "$host" || return 1
+      install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy || return 1
+      install -m 755 /dev/stdin /etc/letsencrypt/renewal-hooks/deploy/hades-panel <<'HOOK' || return 1
+#!/bin/bash
+set -eu
+[[ -x /opt/hades/node && -f /var/lib/hades/web.json ]] || exit 0
+case ${RENEWED_LINEAGE:-} in /etc/letsencrypt/live/hades-*) ;; *) exit 0;; esac
+/opt/hades/node /opt/hades/settings.mjs renew "$RENEWED_LINEAGE"
+if systemctl is-active --quiet hades; then systemctl kill --kill-who=main --signal=HUP hades; fi
+HOOK
+      systemctl enable --now certbot.timer || return 1
+      apply_config domain "$host";;
+    2)
+      read -rp 'Switch to self-signed IP and restart? Old domain links will lose trusted HTTPS [y/N]: ' answer || return 0
+      case ${answer,,} in y|yes) apply_config remove-domain;; esac;;
+    *) return 0;;
+  esac
+)
+
 panel_menu() {
   local option answer value password confirm
   while true; do
     access_info
     echo '1 Change username   2 Change password   3 Change HTTPS port'
-    echo '4 Refresh access details  5 Refresh IP and certificate   6 Logs   0 Back / exit'
+    echo '4 Refresh access details  5 Reset to IP certificate   6 Logs   7 Domain & SSL   0 Back / exit'
     read -rp 'Panel action [0]: ' option || return 0
     case ${option,,} in
       0|q|'') return 0;;
+      7) domain_menu || echo "Domain setup failed. Check the messages above."; continue;;
       4) continue;;
       6) journalctl -u hades -n 50 --no-pager || true; continue;;
       1|2|3|5) ;;
@@ -70,20 +111,22 @@ cmd=${1:-menu}
 if [[ $EUID != 0 && $cmd != version ]]; then echo "Run sudo hades"; exit 1; fi
 case "${cmd,,}" in
  access) access_info;;
+ ssl) domain_menu;;
  panel) panel_menu;;
  menu)
   while true; do
     access_info
     echo '1 Status   2 Customers   3 Instances   4 Logs   5 Restart   6 Backup'
-    echo '7 Panel settings and access   0 Exit'
+    echo '7 Panel settings and access   8 Domain & SSL   0 Exit'
     read -rp 'Action [0]: ' option || exit 0
     case ${option,,} in
       1) "$0" status || true;; 2) "$0" users || true;; 3) "$0" ports || true;;
       4) "$0" logs || true;; 5) "$0" restart || true;; 6) "$0" backup || true;;
+      8) domain_menu || echo "Domain setup failed. Check the messages above.";;
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
   done;;
- version) echo '0.7.2-alpha';;
+ version) echo '0.8.0-alpha';;
  status) systemctl --no-pager status hades 'openvpn-server@hades*.service';;
  logs) journalctl -u hades -n 100 --no-pager;;
  start|stop|restart) systemctl "${cmd,,}" hades;;
@@ -108,5 +151,5 @@ EOF
   tar czf - -C / var/lib/hades etc/openvpn/server opt/hades etc/systemd/system/hades.service usr/local/bin/hades etc/sysctl.d/90-hades.conf | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -out "$file"
   sha256sum "$file" > "$file.sha256"
   echo "$file";;
- *) echo 'hades [panel|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
+ *) echo 'hades [ssl|panel|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
 esac

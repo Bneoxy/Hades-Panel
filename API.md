@@ -11,3 +11,5 @@ Subscription fragments become sub: tokens in Authorization. Only list and profil
 The optional dns field is one or two comma-separated IPv4 addresses or vps for automatic detection. Use port with tunnel on creation. Change the endpoint with editInbound=true, slot, previousProto, previousPort, proto, port and tunnel. Edit only the domain with editDomain=true, slot, proto, port and tunnel. Empty tunnel clears the override. Customer save accepts maxConnections from 0 to 65535.
 
 Client save accepts inbounds as a nonempty array of unique protocol:port strings such as tcp:1194. The v2 exportSubs response contains version, inbounds and records. Restore listeners first, then call importSub for each record. Missing assignments in legacy archives use destination listeners.
+
+Admin clientIps accepts id and returns live and recent entries with ip, endpoint and connected (Unix seconds). Subscription tokens cannot request this action. link and rotateLink include origin when a panel domain is set.

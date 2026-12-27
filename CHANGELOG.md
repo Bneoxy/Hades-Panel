@@ -1,3 +1,7 @@
+# 0.8.0-alpha
+
+Domain and SSL menu, HTTPS subscription origins and admin-only per-client connection IPs.
+
 # 0.7.2-alpha
 
 Apply host firewall policy to VPN traffic for SSH and panel HTTPS. Upgrade the firewall helper on existing installs.

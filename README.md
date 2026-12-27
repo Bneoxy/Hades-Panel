@@ -1,4 +1,4 @@
-# Hades Panel · 0.7.2-alpha
+# Hades Panel · 0.8.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -42,9 +42,9 @@ Use Inbounds to add TCP or UDP listeners, start or stop them, and remove seconda
 
 ## Customer subscriptions
 
-Change the factory administrator password before you share any links. Anyone with administrator access can retrieve customer profiles. Use a stable HTTPS domain and port with trusted TLS before sending links. The installer provisions a self-signed IP certificate only. If using a reverse proxy, preserve the Authorization header, verify the upstream certificate and disable caching.
+Change the factory administrator password before you share any links. Anyone with administrator access can retrieve customer profiles. Use a stable HTTPS domain and port with trusted TLS before sending links. The initial IP certificate is self-signed. Use sudo hades ssl for trusted domain HTTPS. If using a reverse proxy, preserve the Authorization header, verify the upstream certificate and disable caching.
 
-1. Open the panel at the public address you intend to keep. Under Customers choose Subscription link, then Copy link. The URL uses the current browser origin and a private fragment.
+1. Open the panel at the public address you intend to keep. Under Customers choose Subscription link, then Copy link. The URL uses the configured HTTPS domain and port, or the current HTTPS host by default and a private fragment.
 2. The recipient opens the page in a browser and downloads the latest enabled profile. No panel account is needed. A custom file replaces managed choices on that subscription page only. Choose Use Hades profiles to revert.
 3. To move, use Clients > Backup & restore to export one unencrypted .hades file without prompts. Import on a new installation, verify the managed profiles and replace any custom files. Matching links or customer keys are skipped. The new server generates fresh managed certificates and uses its own endpoint. Repoint the original domain to the destination and preserve its HTTPS port. Test an existing URL before retiring the old server. An IP-only URL cannot follow an address change.
 4. Customers download and re-import updated files manually. Previously downloaded files are independent of the link. Rotate link invalidates the URL only. Revoke old certificates on the original VPN as needed.
@@ -68,3 +68,11 @@ Choose DNS in Add or Edit inbound. Cloudflare is the default. Choose Google, Qua
 Use VPS DNS reads up to two upstream IPv4 resolvers at save time, with systemd-resolved fallback. Check private resolvers are reachable by clients. Saving again refreshes the addresses. Backups restore this choice using the destination VPS.
 
 While connected, use ssh USER@10.8.0.1 for Primary or 10.SLOT.0.1 for another inbound. All VPN clients can reach normal host filtering for TCP 22 and the configured HTTPS panel port. Restrict access with your host firewall and change default credentials before sharing profiles. Use the original panel hostname for TLS.
+
+## Domain and SSL
+
+Point a DNS-only A record at the VPS. Remove incorrect AAAA records. Keep TCP 80 reachable and free for standalone validation. Allow the chosen panel port. Run sudo hades ssl and choose 1, enter a bare hostname, then follow Certbot prompts. Hades keeps the panel port and enables certbot.timer. Renewal reloads the HTTPS certificate via a deploy hook. Test renewal with sudo certbot renew --cert-name hades-panel.example.org --dry-run using your hostname. Option 2 restores self-signed IP access. Switching domains leaves old Certbot certificates managed separately. Recopy subscription links after changes to the host or port.
+
+## Connection addresses
+
+Clients > IPs shows current OpenVPN source addresses and up to 100 recent IP and inbound pairs per client, with the most recent connection time. Relays and NAT can hide individual devices. Hades hides entries after seven days and prunes hourly or on startup. Client removal clears that history. Portable backups exclude it. Full server snapshots include the database. Inform users of collection and retention. External replacement profiles cannot report activity here.
