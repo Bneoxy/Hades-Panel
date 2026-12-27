@@ -5,4 +5,8 @@ s.settimeout(4)
 s.connect('/run/hades/events')
 data = [sys.argv[1],sys.argv[2]] + [os.getenv(k,'') for k in ('common_name','trusted_ip','trusted_port','bytes_received','bytes_sent','time_duration')]
 s.sendall(json.dumps(data).encode()+b'\n')
+# Disconnects only report counters. Admission still requires explicit approval.
+if sys.argv[1]=='down':
+    s.close()
+    sys.exit(0)
 sys.exit(0 if s.recv(1)==b'1' else 1)

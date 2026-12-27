@@ -85,7 +85,8 @@ export function main(test=false){
  if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='inboundKeys'))
    db.exec('ALTER TABLE users ADD COLUMN inboundKeys TEXT')
  const links=subscriptions(db),metrics=hostMonitor()
- const one=id=>db.prepare('SELECT * FROM users WHERE id=?').get(id)
+ const userRow=db.prepare('SELECT * FROM users WHERE id=?')
+ const one=id=>userRow.get(id)
  let template=demo?'proto udp\nremote example.org 1194\n':read(dir+'client-common.txt')
  const primary=+template.match(/^remote \S+ (\d+)/m)[1]; let proto=template.match(/^proto (\w+)/m)[1]
  db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS instances(slot INTEGER PRIMARY KEY,proto TEXT,port INTEGER,enabled INTEGER DEFAULT 1,UNIQUE(proto,port)); CREATE TABLE IF NOT EXISTS usage(day TEXT,id TEXT,up INTEGER,down INTEGER,seconds INTEGER,PRIMARY KEY(day,id));CREATE TABLE IF NOT EXISTS audit(at INTEGER,action TEXT,target TEXT);PRAGMA user_version=1")
@@ -103,7 +104,6 @@ export function main(test=false){
  initInboundDomains(db)
  const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all().map(row=>({...row,...network}))
  const setHost=(slot,host)=>db.prepare('INSERT OR REPLACE INTO inbound_domains VALUES(?,?)').run(slot,host)
- const ports=()=>instances().map(x=>x.port)
  const endpointKey=x=>x.proto+':'+x.port
  const assignments=user=>user.inboundKeys==null?instances().map(endpointKey):JSON.parse(user.inboundKeys)
  const allowed=(user,x)=>user&&x&&(user.inboundKeys==null||assignments(user).includes(endpointKey(x)))
@@ -153,32 +153,41 @@ export function main(test=false){
    activePeers.delete(sid)
    if(![...activePeers.values()].some(x=>x.slot===slot&&x.id===id))seen.get(slot)?.delete(id)
  }
- function countFor(id){
-   return [...activePeers.values()].filter(x=>x.id===id).length
- }
  const online=id=>instances().filter(x=>x.enabled&&now()-(last.get(x.slot)||0)<9&&seen.get(x.slot)?.has(id))
- const linked=id=>online(id).length?'Online':instances().some(x=>x.enabled&&now()-(last.get(x.slot)||0)>=9)?'Unknown':'Offline'
+ const sessionRow=db.prepare('SELECT * FROM sessions WHERE id=?')
+ const totals=db.prepare('UPDATE users SET up=up+?,down=down+?,seconds=seconds+? WHERE id=?')
+ const daily=db.prepare("INSERT INTO usage VALUES(date('now'),?,?,?,?) ON CONFLICT(day,id) DO UPDATE SET up=up+excluded.up,down=down+excluded.down,seconds=seconds+excluded.seconds")
+ const endRow=db.prepare('DELETE FROM sessions WHERE id=?')
+ const saveRow=db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?,?)')
  function meter(id,peer,a,b,t,finish=false,slot=8){
- if(!one(id)||![a,b,t].every(n=>Number.isSafeInteger(n)&&n>=0))return
- const sid=sessionId(id,slot,peer);const old=db.prepare('SELECT * FROM sessions WHERE id=?').get(sid)
- if(finish&&(!old||old.peer!==peer))return
- const d=delta(old?.peer===peer?old:{a:0,b:0,t:0},a,b,t)
- db.exec('BEGIN')
- try{
- db.prepare('UPDATE users SET up=up+?,down=down+?,seconds=seconds+? WHERE id=?').run(...d,id)
- db.prepare("INSERT INTO usage VALUES(date('now'),?,?,?,?) ON CONFLICT(day,id) DO UPDATE SET up=up+excluded.up,down=down+excluded.down,seconds=seconds+excluded.seconds").run(id,...d)
- if(finish)db.prepare('DELETE FROM sessions WHERE id=?').run(sid)
- else db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?,?)').run(sid,peer,Math.max(a,old?.peer===peer?old.a:0),Math.max(b,old?.peer===peer?old.b:0),Math.max(t,old?.peer===peer?old.t:0))
- db.exec('COMMIT')
- }catch(e){db.exec('ROLLBACK');throw e}
+   if(!one(id))return
+   db.exec('BEGIN')
+   try{
+     writeMeter(id,peer,a,b,t,finish,slot)
+     db.exec('COMMIT')
+   }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ function writeMeter(id,peer,a,b,t,finish,slot){
+   if(![a,b,t].every(n=>Number.isSafeInteger(n)&&n>=0))return
+   const sid=sessionId(id,slot,peer),old=sessionRow.get(sid)
+   if(finish&&(!old||old.peer!==peer))return
+   const d=delta(old?.peer===peer?old:{a:0,b:0,t:0},a,b,t)
+   if(d.some(Boolean)){
+     totals.run(...d,id)
+     daily.run(id,...d)
+   }else if(old&&!finish)return
+   if(finish)endRow.run(sid)
+   else saveRow.run(sid,peer,Math.max(a,old?.a||0),Math.max(b,old?.b||0),Math.max(t,old?.t||0))
  }
  function control(slot,cmd,cb){
  if(demo)return
  let buffer=''
  const s=net.createConnection(runtime+'control'+slot,()=>s.write(cmd+'\n'))
  s.setTimeout(1800,()=>s.destroy()).on('error',()=>s.destroy()).on('data',data=>{
+ const offset=Math.max(0,buffer.length-8)
  buffer+=data
- if((!cb&&/SUCCESS|ERROR/.test(buffer))||/\nEND\r?\n/.test(buffer)){s.destroy();cb?.(buffer)}
+ const tail=buffer.slice(offset)
+ if((!cb&&/SUCCESS|ERROR/.test(tail))||/\nEND\r?\n/.test(tail)){s.destroy();cb?.(buffer)}
  })
  }
  function kick(id){if(/^h[a-f0-9]{24}$/.test(id))for(const x of instances())if(x.enabled)control(x.slot,'kill '+id)}
@@ -195,7 +204,7 @@ export function main(test=false){
  const slot=Number(num)
  if(!instances().some(x=>x.slot===slot&&x.enabled))return s.end('0')
  if(op==='up')return s.end(admit(id,slot,ip+':'+port)?'1':'0')
- if(op==='down'){depart(id,slot,ip+':'+port,+a,+b,+t);return s.end('1')}
+ if(op==='down'){depart(id,slot,ip+':'+port,+a,+b,+t);return s.end()}
  s.end('0')
  }catch{s.destroy()}
  })
@@ -204,7 +213,11 @@ export function main(test=false){
  setInterval(()=>instances().filter(x=>x.enabled).forEach(({slot})=>control(slot,'status 3',data=>recordStatus(slot,data))),3000)
  }
  function recordStatus(slot,data){
- const active=new Set(),current=new Set()
+ const listener=instances().find(x=>x.slot===slot&&x.enabled)
+ if(!listener)return
+ const active=new Set(),current=new Set(),updates=new Map()
+ db.exec('BEGIN')
+ try{
  for(const line of data.split('\n')){
  const [kind,id,peer,,,a,b,,start]=line.split('\t')
  if(kind!=='CLIENT_LIST')continue
@@ -219,11 +232,14 @@ export function main(test=false){
  const sid=sessionId(id,slot,peer)
  current.add(sid)
  if(!activePeers.has(sid))rememberPeer(id,slot,peer,Number(start))
- activePeers.set(sid,{id,slot,peer,ip:peer.split(':')[0],started:Number(start),until:0})
- meter(id,peer,+a,+b,now()-Number(start),false,slot)
+ updates.set(sid,{id,slot,peer,ip:peer.split(':')[0],started:Number(start),until:0})
+ writeMeter(id,peer,+a,+b,now()-Number(start),false,slot)
  if(reason(one(id)))kick(id)
- else if(!visible(one(id)).some(x=>x.slot===slot))control(slot,'kill '+id)
+ else if(!allowed(account,listener))control(slot,'kill '+id)
  }
+ db.exec('COMMIT')
+ }catch(e){db.exec('ROLLBACK');throw e}
+ for(const [sid,x] of updates)activePeers.set(sid,x)
  for(const [sid,x] of activePeers){
    if(x.slot===slot&&!current.has(sid)&&now()>=x.until)activePeers.delete(sid)
  }
@@ -424,7 +440,26 @@ export function main(test=false){
  if(root&&['save','reset','renew','topup','toggle','rotate','kick','delete','port'].includes(p.action))db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.action,u?.id|| (p.action==='port'?protocol+port:'new'))
  const history=db.prepare("SELECT day,sum(up) up,sum(down) down FROM usage WHERE (? OR id=?) GROUP BY day ORDER BY day DESC LIMIT 30").all(+root,me?.id||'')
  const audit=root?db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 30').all():[]
- return {root,issued:test?issued:undefined,demo,metrics:root?metrics():undefined,history,audit,instances:(root?instances():visible(me)).map(({local,ipv6,...x})=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:root?ports():visible(me).map(x=>x.port),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,inboundKeys,...x})=>({...x,inbounds:assignments({inboundKeys}),connected:countFor(x.id),external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
+ const all=instances(),listeners=root?all:all.filter(i=>allowed(me,i))
+ const counts=new Map(),connections=new Map()
+ for(const {id} of activePeers.values())counts.set(id,(counts.get(id)||0)+1)
+ const snapshot=now()
+ let unknown=false
+ for(const x of all){
+   if(!x.enabled)continue
+   if(snapshot-(last.get(x.slot)||0)>=9){unknown=true;continue}
+   for(const id of seen.get(x.slot)||[]){
+     if(!connections.has(id))connections.set(id,[])
+     connections.get(id).push(endpointKey(x).replace(':','/'))
+   }
+ }
+ const keys=all.map(endpointKey)
+ const rows=root?db.prepare('SELECT users.*,links.replacement IS NOT NULL AS custom FROM users LEFT JOIN links USING(id) ORDER BY users.name').all():[me]
+ const users=rows.map(({secret,inboundKeys,custom,...x})=>{
+   const live=connections.get(x.id)||[]
+   return {...x,inbounds:inboundKeys==null?keys:JSON.parse(inboundKeys),connected:counts.get(x.id)||0,external:!!custom,limit:reason(x),status:live.length?'Online':unknown?'Unknown':'Offline',connections:live}
+ })
+ return {root,issued:test?issued:undefined,demo,metrics:root?metrics():undefined,history,audit,instances:listeners.map(({local,ipv6,...x})=>({...x,health:!x.enabled?'Stopped':snapshot-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:listeners.map(x=>x.port),users}
  }
  if(test)return {admin,api,meter,one,recordStatus,admit,depart}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})

@@ -1,4 +1,4 @@
-# 0.10.0-alpha · integration pending
+# 0.10.1-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -48,3 +48,5 @@ Single-entry domain menu with noninteractive Certbot and local HTTPS verificatio
 IP admission locks and seven-day activity summaries tested in memory. Live OpenVPN disconnect and browser verification remain pending.
 
 Nyr alignment checked with generated configurations, migration tests and mocked firewall commands. Live OpenVPN, reboot, IPv6 routing and VPS upgrade remain unverified.
+
+Local performance-test.mjs simulates 200 sessions with in-memory SQLite. It measures status ingestion and client list generation only. Live hook timing, network latency and disconnect behavior remain unverified.

@@ -22,7 +22,7 @@ case ${answer,,} in yes|y) ;; *) exit 0;; esac
 backup=$(mktemp -d "$home/previous.XXXXXXXX")
 if [[ -f $app/vpn.jpg ]]; then cp "$app/vpn.jpg" "$backup/"; fi
 if [[ -f $app/subscriptions.mjs ]]; then cp "$app/subscriptions.mjs" "$backup/"; fi
-cp "$app"/{firewall,panel.mjs,instances.mjs,index.html} /usr/local/bin/hades "$backup/"
+cp "$app"/{firewall,hook,panel.mjs,instances.mjs,index.html} /usr/local/bin/hades "$backup/"
 "$app/node" --check panel.mjs
 "$app/node" --check settings.mjs
 if [[ $existing == yes ]]; then
@@ -36,7 +36,7 @@ restore() {
   if [[ -f $backup/vpn.jpg ]]; then install -m 644 "$backup/vpn.jpg" "$app/"; fi
   if [[ -f $backup/subscriptions.mjs ]]; then install -m 644 "$backup/subscriptions.mjs" "$app/"; fi
   install -m 644 "$backup"/{panel.mjs,instances.mjs,index.html} "$app/"
-  install -m 755 "$backup/firewall" "$app/"
+  install -m 755 "$backup/firewall" "$backup/hook" "$app/"
   install -m 755 "$backup/hades" /usr/local/bin/hades
   if [[ $existing == yes ]]; then
     cp "$backup"/{settings.mjs,runtime.sh,check-web} "$app/"
@@ -62,7 +62,7 @@ check_listeners(){
 }
 trap restore ERR
 install -m 644 settings.mjs runtime.sh index.html vpn.jpg instances.mjs subscriptions.mjs panel.mjs "$app/"
-install -m 755 firewall check-web "$app/"
+install -m 755 firewall hook check-web "$app/"
 install -m 755 hades /usr/local/bin/hades
 systemctl restart hades
 "$app/check-web"

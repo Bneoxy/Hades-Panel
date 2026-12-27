@@ -1,3 +1,7 @@
+# 0.10.1-alpha
+
+Batch OpenVPN accounting per status report, reuse SQLite statements and avoid per-client dashboard queries. Disconnect hooks send final counters without waiting for a reply. New sessions still require approval.
+
 # 0.10.0-alpha
 
 Nyr-style listener settings, conditional IPv6, source NAT, Gcore and default VPS DNS for new inbounds. Preserve existing DNS and multi-inbound policies.
