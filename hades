@@ -1,80 +1,73 @@
 #!/bin/bash
 set -euo pipefail
 config=/etc/openvpn/server/client-common.txt
-keyfile=/var/lib/hades/admin
-panel_port=8787
-
+app=/opt/hades
+settings() { "$app/node" "$app/settings.mjs" "$@"; }
 access_info() {
-  local host=YOUR_VPS_IP vpn_port=unknown proto=unknown ssh_user ssh_port=22 state
-  local a b c d
-  ssh_user=${SUDO_USER:-$(id -un)}
-  if [[ -r $config ]]; then
-    host=$(awk '$1=="remote"{print $2;exit}' "$config")
-    vpn_port=$(awk '$1=="remote"{print $3;exit}' "$config")
-    proto=$(awk '$1=="proto"{print $2;exit}' "$config")
-  fi
-  [[ $host =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || host=YOUR_VPS_IP
-  [[ $ssh_user =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || ssh_user=YOUR_USER
-  read -r a b c d <<< "${SSH_CONNECTION:-}"
-  if [[ $d =~ ^[0-9]{1,5}$ ]]; then ssh_port=$d; fi
+  local state
   state=$(systemctl is-active hades 2>/dev/null) || state=${state:-unknown}
   printf '\n=== HADES PANEL  |  %s ===\n' "$state"
-  printf 'VPN endpoint    %s:%s (%s)\n' "$host" "$vpn_port" "${proto^^}"
-  printf 'Panel listener  127.0.0.1:%s (SSH tunnel only)\n' "$panel_port"
-  echo '1. Run on your computer and leave the terminal open:'
-  printf '   ssh -N -o ExitOnForwardFailure=yes -p %s -L 127.0.0.1:%s:127.0.0.1:%s %s@%s\n' "$ssh_port" "$panel_port" "$panel_port" "$ssh_user" "$host"
-  echo '   Use your usual SSH login and address if different.'
-  printf '2. Open http://127.0.0.1:%s/ in your browser.\n' "$panel_port"
-  echo '3. Sign in with the admin key only. No panel username or password.'
-  echo '   Run sudo hades panel and choose 1 to reveal the key.'
+  if [[ -r $config ]]; then
+    awk '$1=="proto"{proto=$2} $1=="remote"{print "VPN endpoint    "$2":"$3" ("toupper(proto)")"}' "$config"
+  fi
+  settings info
   if [[ $state != active ]]; then echo 'Panel service is not active. Check sudo hades logs.'; fi
   echo
 }
 
-reveal_key() {
-  if [[ $EUID != 0 || ! -t 1 ]]; then echo 'Use sudo hades panel in a private terminal.'; return 1; fi
-  if [[ ! -s $keyfile ]]; then echo 'Admin key unavailable. Check sudo hades logs.'; return 1; fi
-  printf 'Admin key (keep private): '
-  cat "$keyfile"
-}
-
-rotate_key() (
+apply_config() (
   set -e
-  [[ $EUID == 0 && -t 1 && -s $keyfile ]] || { echo 'Requires root, a terminal and an existing key.'; exit 1; }
-  read -rp 'Replace the admin key and restart Hades? VPN sessions may disconnect. [y/N] ' answer
-  case ${answer,,} in y|yes) ;; *) echo 'Cancelled'; exit 0;; esac
-  umask 077
-  tmp=$(mktemp /var/lib/hades/.admin.XXXXXXXX)
-  trap 'rm -f -- "$tmp"' EXIT
-  openssl rand -hex 32 >"$tmp"
-  grep -Eq '^[0-9a-f]{64}$' "$tmp"
-  mv -f "$tmp" "$keyfile"
-  systemctl restart hades
-  reveal_key
+  web=/var/lib/hades/web.json
+  old=$(mktemp /var/lib/hades/.previous.XXXXXXXX)
+  trap 'rm -f -- "$old"' EXIT
+  cp "$web" "$old"
+  if [[ $1 == password ]]; then
+    printf '%s' "$password" | settings password
+  else
+    settings "$@"
+  fi
+  if systemctl restart hades && "$app/check-web"; then
+    echo 'Panel settings updated.'
+  else
+    echo 'Startup failed. Restoring previous settings.' >&2
+    mv -f "$old" "$web"
+    systemctl restart hades
+    exit 1
+  fi
 )
 
 panel_menu() {
-  local option
+  local option answer value password confirm
   while true; do
     access_info
-    echo '1 Show admin key    2 Replace admin key    3 Service status'
-    echo '4 Panel logs        5 Restart panel        6 Refresh    0 Back / exit'
+    echo '1 Change username   2 Change password   3 Change HTTPS port'
+    echo '4 First-login code  5 Refresh IP and certificate   6 Logs   0 Back / exit'
     read -rp 'Panel action [0]: ' option || return 0
     case ${option,,} in
-      1) reveal_key || true;;
-      2) rotate_key;;
-      3) systemctl --no-pager status hades || true;;
-      4) journalctl -u hades -n 50 --no-pager || true;;
-      5) read -rp 'Restart Hades and interrupt VPN sessions? [y/N] ' answer
-         case ${answer,,} in y|yes) systemctl restart hades;; esac;;
-      6) continue;;
       0|q|'') return 0;;
-      *) echo 'Unknown action';;
+      4) settings code; continue;;
+      6) journalctl -u hades -n 50 --no-pager || true; continue;;
+      1|2|3|5) ;;
+      *) echo 'Unknown action'; continue;;
+    esac
+    read -rp 'Saving restarts Hades and may interrupt VPN sessions. Continue [y/N]? ' answer
+    case ${answer,,} in y|yes) ;; *) continue;; esac
+    case $option in
+      1) read -rp 'New admin username: ' value; apply_config user "$value";;
+      2) read -rsp 'New password (12-128 characters): ' password; echo
+         read -rsp 'Confirm password: ' confirm; echo
+         if [[ $password == "$confirm" ]]; then apply_config password; else echo 'Passwords differ'; fi
+         unset password confirm;;
+      3) read -rp 'New HTTPS TCP port (1024-65535): ' value; apply_config port "$value";;
+      5) source "$app/runtime.sh"
+         value=$(detect_ipv4) || { echo 'Unable to detect public IP'; continue; }
+         echo "New certificate for $value"
+         apply_config ip "$value";;
     esac
   done
 }
-
 cmd=${1:-menu}
+if [[ $EUID != 0 && $cmd != version ]]; then echo "Run sudo hades"; exit 1; fi
 case "${cmd,,}" in
  access) access_info;;
  panel) panel_menu;;
@@ -90,7 +83,7 @@ case "${cmd,,}" in
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
   done;;
- version) echo '0.1.0-alpha';;
+ version) echo '0.2.0-alpha';;
  status) systemctl --no-pager status hades 'openvpn-server@hades*.service';;
  logs) journalctl -u hades -n 100 --no-pager;;
  start|stop|restart) systemctl "${cmd,,}" hades;;

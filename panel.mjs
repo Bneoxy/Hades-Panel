@@ -1,3 +1,5 @@
+import https from 'node:https'
+import {loadSettings,sessions} from './settings.mjs'
 import {available,service} from './instances.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -18,22 +20,25 @@ export function reason(u,t=now()){
 export function delta(old,a,b,t){
  return [Math.max(0,a-old.a),Math.max(0,b-old.b),Math.max(0,t-old.t)]
 }
-if(process.argv[2]==='web')web()
+if(process.argv[2]==='web')process.once('message',web)
 else if(process.argv[1]===import.meta.filename)main()
-function web(){
+function web(tls){
  const attempts=new Map()
  const pending=new Map(), html=read('index.html')
- process.on('message',({id,result})=>pending.get(id)?.(result))
- http.createServer(async(req,res)=>{
+ process.on('message',({id,result,setupComplete})=>{if(setupComplete&&tls)tls.setup=false;else pending.get(id)?.(result)})
+ const serve=async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ if(req.url==='/setup'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({setup:!!tls?.setup}))}
  if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
  if(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization||pending.size>100)return res.writeHead(403).end()
  try{
+ if(attempts.size>5000)attempts.clear()
  const source=req.socket.remoteAddress, minute=Math.floor(Date.now()/60000)
  const count=attempts.get(source)
- if(count?.minute===minute&&count.n>=60)return res.writeHead(429).end(JSON.stringify({error:'Too many failures. Try again next minute.'}))
+ if(count?.minute===minute&&count.n>=12)return res.writeHead(429).end(JSON.stringify({error:'Too many failures. Try again next minute.'}))
+ req.setEncoding('utf8')
  let body=''
  for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error()}
  const id=token()
@@ -42,18 +47,25 @@ function web(){
  pending.set(id,x=>{clearTimeout(timer);pending.delete(id);resolve(x)})
  process.send({id,key:req.headers.authorization,p:JSON.parse(body)})
  })
- if(result.error==='Invalid access key')attempts.set(source,{minute,n:count?.minute===minute?count.n+1:1})
+ if(result.error?.startsWith('Invalid'))attempts.set(source,{minute,n:count?.minute===minute?count.n+1:1})
  res.setHeader('Content-Type','application/json')
  res.end(JSON.stringify(result))
  }catch{res.writeHead(400).end()}
- }).listen(8787,'127.0.0.1')
+ }
+ const server=tls?https.createServer({key:tls.key,cert:tls.cert,minVersion:'TLSv1.2'},serve):http.createServer(serve)
+ server.requestTimeout=15000
+ server.headersTimeout=10000
+ server.maxConnections=150
+ server.listen(tls?.port||8787,tls?'0.0.0.0':'127.0.0.1')
 }
 export function main(test=false){
  const demo=test||process.argv.includes("--demo")
  const home=demo?'./demo-data/':'/var/lib/hades/', dir='/etc/openvpn/server/',runtime='/run/hades/'
  if(!test)fs.mkdirSync(home,{recursive:true,mode:0o700})
- if(!test&&!fs.existsSync(home+'admin'))fs.writeFileSync(home+'admin',token()+'\n',{mode:0o600})
- const admin=test?token():read(home+'admin').trim()
+ if(demo&&!test&&!fs.existsSync(home+'admin'))fs.writeFileSync(home+'admin',token()+'\n',{mode:0o600})
+ const settings=demo?null:loadSettings()
+ const auth=demo?null:sessions(settings)
+ const admin=test||!demo?token():read(home+'admin').trim()
  if(demo&&!test)console.log('Demo http://127.0.0.1:8787',admin)
  const db=new DatabaseSync(test?":memory:":home+'db')
  db.exec('CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT,secret TEXT,cap INTEGER,hours REAL,exp INTEGER,disabled INTEGER DEFAULT 0,up INTEGER DEFAULT 0,down INTEGER DEFAULT 0,seconds INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,peer TEXT,a INTEGER,b INTEGER,t INTEGER)')
@@ -124,7 +136,7 @@ export function main(test=false){
  }
  function rsa(...args){run('./easyrsa',['--batch',...args],{cwd:dir+'easy-rsa',timeout:25000,stdio:'ignore'})}
  function api(key,p){
- const root=key===admin
+ const root=demo?key===admin:auth.accepted(key)
  const me=root?null:db.prepare('SELECT * FROM users WHERE secret=?').get(hash(key))
  if(!p||typeof p.action!=='string')return {error:'Invalid request'}
  if(!root&&!me)return {error:'Invalid access key'}
@@ -139,7 +151,7 @@ export function main(test=false){
  }
  let issued
  if(root&&p.action==='port'){
- if(!Number.isInteger(port)||port<1||port>65535||port===8787||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
+ if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
  if(p.remove||p.toggle){
  if(!endpoint||p.remove&&endpoint.slot===8)return {error:'Primary instance cannot be removed'}
  if(!demo&&!endpoint.enabled&&!p.remove&&!available(endpoint.slot,protocol,port))return {error:'Port or subnet busy'}
@@ -205,8 +217,18 @@ export function main(test=false){
  }
  if(test)return {admin,api,meter,one}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
+ child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port,setup:!!settings.setup}:false)
  child.on('exit',()=>process.exit(1))
- child.on('message',({id,key,p})=>{
- try{child.send({id,result:api(key,p)})}catch(e){console.error(e.message);child.send({id,result:{error:'Operation failed. Check service logs.'}})}
+ child.on('message',async({id,key,p})=>{
+ try{
+  if(auth&&p?.action==='login'){
+    const result=await auth.login(p)
+    if(result.session)child.send({setupComplete:true})
+    child.send({id,result})
+  }else if(auth&&p?.action==='logout'){
+    auth.logout(key)
+    child.send({id,result:{ok:true}})
+  }else child.send({id,result:api(key,p)})
+ }catch{child.send({id,result:{error:'Operation failed. Check service logs.'}})}
  })
 }

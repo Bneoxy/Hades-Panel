@@ -8,7 +8,7 @@ fetch_project() {
   mkdir "$work/source"
   tar -xzf "$work/project.tar.gz" --strip-components=1 --no-same-owner -C "$work/source"
   local file
-  for file in install.sh pki.sh runtime.sh panel.mjs instances.mjs index.html hook firewall hades; do
+  for file in install.sh pki.sh runtime.sh settings.mjs check-web upgrade-web.sh panel.mjs instances.mjs index.html hook firewall hades; do
     [[ -s "$work/source/$file" && ! -L "$work/source/$file" ]] || {
       echo "Incomplete Hades Panel download: $file" >&2
       return 1
@@ -31,7 +31,11 @@ main() {
   trap 'rm -rf -- "$work"' EXIT
   echo 'Downloading Hades Panel from GitHub main...'
   fetch_project
-  "${elevate[@]}" bash "$work/source/install.sh"
+  if [[ -f /opt/hades/panel.mjs ]]; then
+    "${elevate[@]}" bash "$work/source/upgrade-web.sh"
+  else
+    "${elevate[@]}" bash "$work/source/install.sh"
+  fi
 }
 
 # Restore interactive input for the VPS address, protocol and port questions.

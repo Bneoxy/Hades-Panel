@@ -1,4 +1,4 @@
-# Hades Panel · 0.1.0-alpha
+# Hades Panel · 0.2.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -10,13 +10,13 @@ Run this in an interactive SSH terminal on Debian or Ubuntu with Bash, curl, tar
 curl -fsSL https://raw.githubusercontent.com/Bneoxy/Hades-Panel/main/bootstrap.sh | bash
 ```
 
-Hades detects the public IPv4 automatically. Press Enter twice for UDP 1194. Type h at the protocol prompt to replace the detected address with a hostname or another IP. Allow the chosen VPN port in your provider firewall. Save the admin key printed after startup. Run `sudo hades` for the management menu.
-
-The command downloads the current main branch and runs the installer with root privileges. It modifies networking and firewall rules. Take a VM snapshot first. [Review the bootstrap](bootstrap.sh) and [installation details](INSTALLATION.md) before running. Live Linux installation is still unverified.
+Hades detects your VPS IPv4 and suggests TCP 8787 for the panel. On a previous loopback-only installation, the same command offers a web upgrade. Take a snapshot first. It restarts Hades and interrupts VPN connections. See INSTALLATION.md and SECURITY.md before use.
 
 ## Panel access
 
-Run `sudo hades` for the main menu, `sudo hades panel` for panel settings or `sudo hades access` for a printable connection summary. Installation prints the admin key once in an interactive terminal. Later visits show the URL, listener, SSH command and VPN endpoint. Choose 1 inside Panel to reveal the key or 2 to rotate it. Rotation restarts Hades and may interrupt VPN connections.
+Visit the printed https://PUBLIC-IP:PORT/ directly. Allow the chosen TCP port in host and provider firewalls, preferably only from trusted IPs. Compare the self-signed certificate SHA-256 fingerprint with sudo hades access before entering credentials. Stop on mismatch. Use admin / admin plus the private setup code printed in the terminal. Set a new password of 12 to 128 characters during first sign-in. Customers use a blank username and their customer key.
+
+Use sudo hades panel to change username (1), reset password (2), change HTTPS port (3), show pending setup code (4), or re-detect IP and renew certificate (5). Saving settings restarts Hades and may interrupt VPN sessions. Password reset completes setup. Change firewall rules separately.
 
 ## Run locally
 

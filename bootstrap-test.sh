@@ -8,7 +8,7 @@ trap 'rm -rf -- "$work"' EXIT
 source <(sed '/^main </,$d' bootstrap.sh)
 source runtime.sh
 mkdir -p "$work/project" "$work/node-v24.1.0-linux-x64/bin"
-cp install.sh runtime.sh pki.sh panel.mjs instances.mjs index.html hook firewall hades "$work/project/"
+cp install.sh runtime.sh settings.mjs check-web upgrade-web.sh pki.sh panel.mjs instances.mjs index.html hook firewall hades "$work/project/"
 tar -czf "$work/main" -C "$work" project
 printf 'fixture' >"$work/node-v24.1.0-linux-x64/bin/node"
 file=node-v24.1.0-linux-x64.tar.gz

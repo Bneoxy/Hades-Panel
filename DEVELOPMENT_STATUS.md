@@ -1,10 +1,10 @@
-# 0.1.0-alpha · integration pending
+# 0.2.0-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
 Passed in Windows with Node 26: in-memory account and quota tests, two-slot aggregation, duplicate disconnect, config generation, cross-account permission checks, renewal and simulated DOM rendering. Git Bash syntax checks passed. No Linux subsystem available. No live HTTP browser session, installation, network, throughput, certificate, reboot or backup restore tests completed.
 
-Partial implementation across phases 1–12. Native Node modules and plain browser JavaScript remain in use. No TypeScript/React migration. Open work includes session reconciliation, unique device certificates, reusable plans, simultaneous and speed caps, first-use activation, 2FA, password sessions, public TLS, full audit coverage, historical charts, automated restore/update/rollback, migrations for existing installs and multi-server controls. Phases 13–16 remain open. Published on GitHub. Added a one-line interactive bootstrap and isolated Node 24 fallback. Live VPS testing is still pending.
+Partial implementation across phases 1–12. Native Node modules and plain browser JavaScript remain in use. No TypeScript/React migration. Open work includes session reconciliation, unique device certificates, reusable plans, simultaneous and speed caps, first-use activation, 2FA, password sessions, automated trusted TLS, full audit coverage, historical charts, automated restore/update/rollback, migrations for existing installs and multi-server controls. Phases 13–16 remain open. Published on GitHub. Added a one-line interactive bootstrap and isolated Node 24 fallback. Live VPS testing is still pending.
 
 
 Offline bootstrap fixtures passed for source extraction, Node archive selection, extraction and rejection of modified data.
@@ -13,4 +13,4 @@ Offline bootstrap fixtures passed for source extraction, Node archive selection,
 Automatic endpoint discovery uses local routing, bounded HTTPS fallback and a manual override. Offline tests cover all three paths.
 
 
-Added the installation access summary and hades panel submenu. Live key rotation and SSH access require Linux verification.
+Direct IP HTTPS with a self-signed certificate, one-time bootstrap, password login, configurable port and username, and a web upgrade are implemented. Offline login, IP certificate, named-pipe TLS handshake and menu tests passed. Real Linux upgrade, firewall and browser sign-in are unverified.

@@ -8,12 +8,16 @@ base=$PWD
 if compgen -G '/etc/openvpn/server/*.conf' >/dev/null; then echo 'Use a fresh VPS'; exit 1; fi
 source "$base/runtime.sh"
 choose_endpoint
-read -rp 'Port [1194]: ' port
+panel_ip=$(detect_ipv4) || { echo 'Public IP unavailable'; exit 1; }
+read -rp 'Panel HTTPS port [8787]: ' web_port
+web_port=${web_port:-8787}
+[[ $web_port =~ ^[1-9][0-9]{3,4}$ && $web_port -ge 1024 && $web_port -le 65535 ]]
+read -rp 'VPN port [1194]: ' port
 port=${port:-1194}
-[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 && $port != 8787 ]]
+[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 && $port != "$web_port" ]]
 apt-get update
 apt-get install -y --no-install-recommends openvpn curl openssl ca-certificates iptables python3 iproute2
-[[ -z $(ss -Hln"${proto:0:1}" "sport = :$port") && -z $(ss -Hlnt 'sport = :8787') ]] || { echo 'Port busy'; exit 1; }
+[[ -z $(ss -Hln"${proto:0:1}" "sport = :$port") && -z $(ss -Hlnt "sport = :$web_port") ]] || { echo 'Port busy'; exit 1; }
 [[ -z $(ip -4 route show match 10.8.0.0/24 | grep -v '^default') && -z $(ip -4 route show root 10.8.0.0/24) ]] || { echo "Subnet conflict"; exit 1; }
 stage=$(mktemp -d /opt/.hades-XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
@@ -47,9 +51,10 @@ if [[ $node_binary == /usr/bin/node ]]; then
 else
   install -m 755 "$node_binary" /opt/hades/node
 fi
-install -m 755 "$base"/{firewall,hook} /opt/hades/
-install -m 644 "$base"/{panel.mjs,instances.mjs,index.html} /opt/hades/
+install -m 755 "$base"/{firewall,hook,check-web} /opt/hades/
+install -m 644 "$base"/{panel.mjs,instances.mjs,index.html,settings.mjs,runtime.sh} /opt/hades/
 install -m 755 "$base/hades" /usr/local/bin/hades
+/opt/hades/node /opt/hades/settings.mjs init "$panel_ip" "$web_port"
 echo 'net.ipv4.ip_forward=1' >/etc/sysctl.d/90-hades.conf
 sysctl -p /etc/sysctl.d/90-hades.conf
 cat >/etc/systemd/system/hades.service <<'EOF'
@@ -67,12 +72,11 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 systemctl enable --now hades
-sleep 4
+/opt/hades/check-web
 systemctl is-active hades openvpn-server@hades8
 echo 'Hades Panel installed successfully.'
 /usr/local/bin/hades access
 if [[ -t 1 ]]; then
-  printf 'Admin key (save privately): '
-  cat /var/lib/hades/admin
+  /opt/hades/node /opt/hades/settings.mjs code
 fi
 echo 'Management menu: sudo hades    Panel settings: sudo hades panel'
