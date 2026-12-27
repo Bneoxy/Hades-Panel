@@ -1,6 +1,6 @@
 # Security boundaries
 
-This alpha listens on all IPv4 interfaces over HTTPS. Restrict network access during staging. Verify the self-signed certificate fingerprint independently before login. Reissue via the menu before the 365-day expiry. The unique factory setup secret and TLS key live in root-only web.json. First login consumes the setup code and stores a salted scrypt password hash. Administrator sessions expire after eight hours or on restart. The previous admin key is ignored in production. Customer keys remain bearer credentials. The local demo uses loopback HTTP only.
+This alpha listens on all IPv4 interfaces over HTTPS. Restrict network access during staging. Verify the self-signed certificate fingerprint independently before login. Reissue via the menu before the 365-day expiry. The unique factory setup secret and TLS key live in root-only web.json. Choosing a custom password consumes the setup code and stores a salted scrypt password hash. Administrator sessions expire after eight hours or on restart. The previous admin key is ignored in production. Customer keys remain bearer credentials. The local demo uses loopback HTTP only.
 
 The web child runs as hadesweb. The privileged parent validates roles and executes fixed operations. OpenVPN hooks run as nobody and share a Unix socket with that identity. Isolate that account from unrelated processes. The installer pins Easy-RSA 3.2.7 by SHA-256. Protect all CA and database files. The backup checksum is separate and does not provide authenticated encryption.
 

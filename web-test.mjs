@@ -10,11 +10,18 @@ const code=randomBytes(24).toString('hex')
 const config={user:'admin',setup:code}
 let saved
 const auth=sessions(config,c=>{saved=c})
-const first={user:'admin',password:'admin',code,next:'example-long-password'}
+const first={user:'admin',password:'admin',code,next:'test1234'}
 assert.ok((await auth.login({...first,code:''})).error)
 assert.ok((await auth.login({...first,next:'admin'})).error)
 assert.ok((await auth.login({...first,user:'someone'})).error)
+const skipped=await auth.login({...first,next:''})
+assert.ok(auth.accepted(skipped.session))
+assert.equal(saved,undefined)
+assert.ok((await auth.login({...first,next:undefined})).session)
+assert.ok((await auth.login({...first,next:'',code:''})).error)
+assert.ok((await auth.login({...first,next:'1234567'})).error)
 const {session}=await auth.login(first)
+assert.ok(!auth.accepted(skipped.session))
 assert.ok(auth.accepted(session))
 assert.equal(saved.setup,null)
 assert.ok(!JSON.stringify(saved).includes(first.next))

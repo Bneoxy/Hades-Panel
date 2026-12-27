@@ -21,8 +21,8 @@ nav button.active{background:#40191f;color:#ff9199}#search{max-width:260px;margi
 #list{padding:10px 15px}tr:hover{background:#1b1b21}
 @media(min-width:1050px){nav{position:absolute;left:0;top:80px;width:185px;padding:22px 10px;display:grid}nav button{text-align:left;padding:13px}#app{margin-left:145px}}
 </style>
-<header><b class=logo>H</b><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Sign out</button></header>
-<main><section id=login><h1>Welcome back</h1><form id=auth><label>Admin username (leave blank for customer key)<input id=username autocomplete=username></label><label>Password or customer key<input required type=password id=key autocomplete=current-password></label><div hidden id=setup><p>First admin sign-in: enter admin / admin, then the code from sudo hades panel and a new password.</p><label>One-time setup code<input type=password id=code autocomplete=off></label><label>New admin password (12-128 characters)<input type=password id=newpass autocomplete=new-password></label></div><button class=primary>Sign in</button></form></section>
+<header><b class=logo>H</b><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Logout</button></header>
+<main><section id=login><h1>Welcome back</h1><form id=auth><label>Admin username (leave blank for customer key)<input id=username autocomplete=username></label><label>Password or customer key<input required type=password id=key autocomplete=current-password></label><div hidden id=setup><p>Default login: admin / admin. Enter the private code from sudo hades panel (option 4). Leave the new password blank to keep using the code.</p><label>Private login code<input type=password id=code autocomplete=off></label><label>New password (optional, 8-128 characters)<input type=password id=newpass autocomplete=new-password></label></div><button class=primary>Login</button></form></section>
 <div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Live connections</button><button>Traffic</button><button>Activity log</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><div class=row id=stats></div>
 <section><div class=row><h2>Connection profiles</h2><select id=ports></select><button id=plus>New instance</button><button id=switch>Stop</button><button id=minus>Remove</button></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
 <section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
@@ -43,7 +43,7 @@ $('auth').onsubmit=async e=>{
  $('code').value=$('newpass').value=''
  const r=await fetch('/api',{method:'POST',headers:{Authorization:'login'},body})
  const d=await r.json()
- if(!d.session)throw Error(d.error||'Sign-in failed')
+ if(!d.session)throw Error(d.error||'Login failed')
  key=d.session
  }else key=password.trim()
  await api()

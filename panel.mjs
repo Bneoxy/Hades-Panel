@@ -223,7 +223,7 @@ export function main(test=false){
  try{
   if(auth&&p?.action==='login'){
     const result=await auth.login(p)
-    if(result.session)child.send({setupComplete:true})
+    if(result.session&&!settings.setup)child.send({setupComplete:true})
     child.send({id,result})
   }else if(auth&&p?.action==='logout'){
     auth.logout(key)

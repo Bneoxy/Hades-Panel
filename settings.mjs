@@ -18,8 +18,8 @@ function save(config,previous){
   fs.renameSync(temp,path)
 }
 export async function password(text){
-  if(typeof text!=='string'||text.trim().length<12||text.length>128)
-    throw Error('Use 12 to 128 characters.')
+  if(typeof text!=='string'||text.trim().length<8||text.length>128)
+    throw Error('Use 8 to 128 characters.')
   const salt=random()
   return {salt,hash:(await derive(text,salt)).toString('hex'),setup:null}
 }
@@ -42,10 +42,13 @@ export function sessions(config,persist=save){
       if(config.setup){
         if(p.password!=='admin'||typeof p.code!=='string'||!/^[a-f0-9]{48}$/.test(p.code)||
            !timingSafeEqual(Buffer.from(p.code),Buffer.from(config.setup)))return bad
-        if(typeof p.next!=='string'||p.next.trim().length<12||p.next.length>128)return {error:'Choose a new password of 12 to 128 characters.'}
+        if(p.next!==undefined&&p.next!==''){
+        if(typeof p.next!=='string'||p.next.trim().length<8||p.next.length>128)return {error:'Choose a new password of 8 to 128 characters.'}
         const next={...config,...await password(p.next)}
         persist(next,config)
         Object.assign(config,next)
+        tokens.clear()
+        }
       }else if(!timingSafeEqual(await derive(p.password,config.salt),Buffer.from(config.hash,'hex')))return bad
       failures=0
       for(const key of tokens.keys())accepted(key)
@@ -84,7 +87,7 @@ async function cli([op,arg,port]){
   }
   if(op==='code'){
     if(!process.stdout.isTTY)throw Error('Private terminal required')
-    console.log(c.setup?'One-time setup code: '+c.setup:'Setup complete. Use option 2 to reset your password.')
+    console.log(c.setup?'Default login code: '+c.setup:'Setup complete. Use option 2 to reset your password.')
     return
   }
   if(op==='init'||op==='ip')Object.assign(c,certificate(arg))

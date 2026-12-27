@@ -41,7 +41,7 @@ panel_menu() {
   while true; do
     access_info
     echo '1 Change username   2 Change password   3 Change HTTPS port'
-    echo '4 First-login code  5 Refresh IP and certificate   6 Logs   0 Back / exit'
+    echo '4 Default login code  5 Refresh IP and certificate   6 Logs   0 Back / exit'
     read -rp 'Panel action [0]: ' option || return 0
     case ${option,,} in
       0|q|'') return 0;;
@@ -54,7 +54,7 @@ panel_menu() {
     case ${answer,,} in y|yes) ;; *) continue;; esac
     case $option in
       1) read -rp 'New admin username: ' value; apply_config user "$value";;
-      2) read -rsp 'New password (12-128 characters): ' password; echo
+      2) read -rsp 'New password (8-128 characters): ' password; echo
          read -rsp 'Confirm password: ' confirm; echo
          if [[ $password == "$confirm" ]]; then apply_config password; else echo 'Passwords differ'; fi
          unset password confirm;;
