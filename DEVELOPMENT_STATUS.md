@@ -38,3 +38,5 @@ Customer login removed in deployed builds. DNS push configuration and migration,
 Added AdGuard and VPS DNS presets with resolver fallback tests. Live resolver reachability remains unverified.
 
 Same-host SSH and panel filtering added with a mocked firewall test. Live VPS routing and host policy remain unverified.
+
+Add and Edit inbound share a responsive grid with aligned controls and a separate action row.

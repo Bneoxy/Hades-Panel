@@ -53,7 +53,23 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 #progressText{white-space:pre-line}
 
 .mark{width:44px;height:44px;flex:none}#share .picture{gap:10px}#portal .picture{display:flex;align-items:end;padding:20px}
-#inbound{max-height:90vh;overflow:auto}
+#inbound{width:min(480px,94vw);max-width:94vw;max-height:90vh;max-height:90dvh;overflow:auto;padding:24px}
+#createInbound{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px}
+#createInbound>*{grid-column:1/-1;min-width:0;margin:0}
+#createInbound .endpointField{grid-column:auto}
+#createInbound label{display:grid;gap:7px;color:#dedee6;font-weight:500;line-height:1.4}
+#createInbound :is(input,select){display:block;width:100%;min-width:0;height:44px;margin:0;font-size:15px;font-weight:400}
+#createInbound small{margin-top:-11px;line-height:1.5}
+#inboundError:empty{display:none}
+#createInbound .formActions{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line);padding-top:18px}
+#createInbound button{margin:0;min-height:42px;padding:10px 18px}
+@media(max-width:480px){
+ #inbound{padding:18px}
+ #createInbound{gap:16px 12px}
+ #createInbound :is(input,select){font-size:16px}
+ #createInbound button{flex:1;padding:9px 6px}
+}
+@media(max-width:360px){#createInbound .endpointField{grid-column:1/-1}}
 #list table{border-collapse:separate;border-spacing:0 10px;width:100%}
 #list td{padding:18px 14px;vertical-align:middle;line-height:1.55;background:#18181f}
 #list td:first-child{border-radius:12px 0 0 12px;min-width:145px;overflow-wrap:anywhere}
@@ -79,14 +95,14 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <section id=profiles><div class=row><h2>Connection profiles</h2><select id=ports aria-label="Profile inbound"></select></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
 <section id=inbounds hidden><div class=row><h2>OpenVPN listeners</h2><button class=primary id=plus>+ Add inbound</button></div><small>Allow each protocol and port in your VPS firewall. All inbounds share customer limits.</small><div id=routes></div></section>
 <dialog id=inbound><form id=createInbound><h2 id=inboundTitle>Add inbound</h2>
-<label>Protocol<select id=protocol><option value=udp>UDP</option><option value=tcp>TCP</option></select></label>
-<label>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
+<label class=endpointField>Protocol<select id=protocol><option value=udp>UDP</option><option value=tcp>TCP</option></select></label>
+<label class=endpointField>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
 <label>DNS servers<select id=dns><option value="1.1.1.1,1.0.0.1">Cloudflare</option><option value="8.8.8.8,8.8.4.4">Google</option><option value="9.9.9.9,149.112.112.112">Quad9</option><option value="208.67.222.222,208.67.220.220">OpenDNS</option><option value="94.140.14.14,94.140.15.15">AdGuard DNS</option><option value="vps">Use VPS DNS</option><option value="custom">Custom IPv4</option></select></label>
 <small id=vpsHint hidden>Use the VPS upstream IPv4 resolvers detected when saving. Private addresses must be reachable through the VPN.</small>
 <label id=dnsFields hidden>One or two IPv4 addresses, comma separated<input id=resolvers placeholder="1.1.1.1, 8.8.8.8"></label>
 <label>Tunneled domain (optional)<input id=tunnel maxlength=253 placeholder="vpn.example.com" autocomplete=off></label><small>Use a hostname without a port. Leave blank for the original VPN address. Applies to every client downloading this inbound.</small>
 <p id=inboundError class=warn role=alert></p>
-<button type=button id=cancelInbound>Cancel</button><button id=submitInbound class=primary>Add inbound</button></form></dialog>
+<div class=formActions><button type=button id=cancelInbound>Cancel</button><button id=submitInbound class=primary>Add inbound</button></div></form></dialog>
 <button id=transfer hidden>Backup &amp; restore</button><section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
 <dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><fieldset id=assignments><legend>Allowed inbounds</legend><small>Choose one or more. Connections share this client's usage and session limits.</small><div id=choices></div></fieldset><label>Total data in GB · 0 for unlimited<input type=number min=0 step=any required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=any required id=hours></label><label>Max simultaneous connections (0 = unlimited)<input type=number min=0 max=65535 step=1 required id=maxConnections></label><label>Expires at your local time · optional<input type=datetime-local id=exp></label><p id=clientError role=alert></p><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
 
