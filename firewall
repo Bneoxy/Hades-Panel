@@ -11,7 +11,10 @@ rule(){
    "$tool" -w 4 -t "$1" -D "$2" "${@:3}" 2>/dev/null || true
  fi
 }
-wan=$(ip -4 route show default | awk '/dev/{print $5;exit}')
+wan=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++)if($i=="dev"){print $(i+1);exit}}')
+if [[ -z $wan ]]; then
+  wan=$(ip -4 route show default | awk '{for(i=1;i<NF;i++)if($i=="dev"){print $(i+1);exit}}')
+fi
 [[ -n $wan ]]
 rule filter INPUT -p "$3" --dport "$4" -m comment --comment "$dev" -j ACCEPT
 rule filter FORWARD -i "$dev" -o "$wan" -s "$net" -j ACCEPT

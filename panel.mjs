@@ -209,7 +209,7 @@ export function main(test=false){
  }catch{s.destroy()}
  })
  }).listen(runtime+'events',()=>{fs.chownSync(runtime+'events',+run('id',['-u','nobody']),0);fs.chmodSync(runtime+'events',0o600)})
- for(const x of instances())if(x.enabled)try{service(x,'start')}catch{console.error('Failed to start instance',x.slot)}
+ for(const x of instances())if(x.enabled)try{service(x,'start')}catch(err){console.error('Failed to start instance',x.slot,err.message)}
  setInterval(()=>instances().filter(x=>x.enabled).forEach(({slot})=>control(slot,'status 3',data=>recordStatus(slot,data))),3000)
  }
  function recordStatus(slot,data){

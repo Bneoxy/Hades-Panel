@@ -1,3 +1,7 @@
+# 0.10.3-alpha
+
+Restore previous TCP socket defaults and recognize 0.10.2 configs. Select the outbound IPv4 interface by route lookup. Add sudo hades diagnose.
+
 # 0.10.2-alpha
 
 Default new installs and listeners to TCP. Enable tcp-nodelay for managed TCP servers and push it to clients on connection. Existing protocols and downloaded profiles stay unchanged.

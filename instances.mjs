@@ -29,7 +29,7 @@ export const subnet6=slot=>'fddd:1194:1194:'+(0x1194+slot-8).toString(16)+'::/64
 function legacyConfig(x){
  return config({...x,local:'',ipv6:''})
   .replace(/^proto .+$/m,'proto '+(x.proto==='tcp'?'tcp4-server':'udp4'))
-  .replace('tcp-nodelay\n','').replace('verb 3\n','').replace('explicit-exit-notify\n','')
+  .replace('verb 3\n','').replace('explicit-exit-notify\n','')
 }
 export function managedConfig(body,x){
  const legacy=legacyConfig(x)
@@ -37,12 +37,12 @@ export function managedConfig(body,x){
  const local=body.match(/^local (\S+)\n/)?.[1]||''
  if(local&&!isIPv4(local))return false
  const expected=config({...x,local,ipv6:body.includes('\nserver-ipv6 ')})
- return body===expected||body===expected.replace('tcp-nodelay\n','')
+ return body===expected||(x.proto==='tcp'&&body===expected.replace('proto tcp\n','proto tcp\ntcp-nodelay\n'))
 }
 export function config({slot,proto,port,local,ipv6,dns="1.1.1.1,1.0.0.1"}){
 return (local?'local '+local+'\n':'')+`port ${port}
 proto ${proto}
-${proto==='tcp'?'tcp-nodelay\n':''}dev hades${slot}
+dev hades${slot}
 dev-type tun
 duplicate-cn
 ca ca.crt

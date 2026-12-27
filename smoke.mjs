@@ -236,10 +236,10 @@ console.log('Nyr listener defaults, IPv6 subnets and legacy configuration checks
 
 const tcpConfig={...dual,proto:'tcp'}
 const tcpBody=config(tcpConfig)
-assert.match(tcpBody,/proto tcp\ntcp-nodelay\ndev /)
+assert.match(tcpBody,/proto tcp\ndev /)
 assert.doesNotMatch(generated,/tcp-nodelay/)
-const priorTcp=tcpBody.replace('tcp-nodelay\n','')
+const priorTcp=tcpBody.replace('proto tcp\n','proto tcp\ntcp-nodelay\n')
 assert.ok(managedConfig(priorTcp,tcpConfig))
 assert.ok(!managedConfig(priorTcp+'custom\n',tcpConfig))
 assert.match(html,/select id=protocol><option value=tcp>/)
-console.log('TCP latency flag, default and config upgrade checks passed')
+console.log('TCP rollback, default and config upgrade checks passed')

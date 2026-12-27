@@ -127,7 +127,26 @@ case "${cmd,,}" in
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
   done;;
- version) echo '0.10.2-alpha';;
+ version) echo '0.10.3-alpha';;
+ diagnose)
+  "$0" version
+  sysctl net.ipv4.ip_forward net.ipv6.conf.all.forwarding || true
+  ip -4 route get 1.1.1.1 || true
+  ip -6 route get 2606:4700:4700::1111 || true
+  for f in /etc/openvpn/server/hades[0-9]*.conf; do
+    [[ -f $f ]] || continue
+    unit=${f##*/}
+    unit=${unit%.conf}
+    echo "--- $unit ---"
+    systemctl is-active "openvpn-server@$unit" || true
+    grep -E '^(proto |port |dev |server |server-ipv6 |push "(redirect-gateway|dhcp-option DNS))' "$f" || true
+  done
+  for tool in iptables ip6tables; do
+    echo "--- $tool FORWARD and NAT counters ---"
+    "$tool" -w 4 -nvL FORWARD | grep -E '(^Chain|hades[0-9])' || true
+    "$tool" -w 4 -t nat -nvL POSTROUTING | grep -E '(10\.[0-9]+\.0\.0/24|fddd:1194:1194:)' || true
+  done
+  ;;
  status) systemctl --no-pager status hades 'openvpn-server@hades*.service';;
  logs) journalctl -u hades -n 100 --no-pager;;
  start|stop|restart) systemctl "${cmd,,}" hades;;
@@ -152,5 +171,5 @@ EOF
   tar czf - -C / var/lib/hades etc/openvpn/server opt/hades etc/systemd/system/hades.service usr/local/bin/hades etc/sysctl.d/90-hades.conf | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -out "$file"
   sha256sum "$file" > "$file.sha256"
   echo "$file";;
- *) echo 'hades [ssl|panel|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
+ *) echo 'hades [diagnose|ssl|panel|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
 esac
