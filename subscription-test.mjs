@@ -42,7 +42,7 @@ assert.equal(remoteHost('remote 192.0.2.1 1194 tcp\r\n'+inline,'edge.example.org
 const change={proto:'udp',port:1194,slot:8,editDomain:true}
 assert.equal(admin(src,'port',{...change,tunnel:'udp.example.org'}).instances[0].tunnel,'udp.example.org')
 assert.ok(admin(src,'port',{...change,tunnel:'bad:123'}).error)
-assert.equal(admin(src,'port',{proto:'tcp',port:1194,dns:'8.8.8.8,8.8.4.4',tunnel:'tcp.example.org'}).instances[1].tunnel,'tcp.example.org')
+assert.equal(admin(src,'port',{proto:'tcp',port:1194,binding:'all',tuning:'latency',dns:'8.8.8.8,8.8.4.4',tunnel:'tcp.example.org'}).instances[1].tunnel,'tcp.example.org')
 assert.equal(sub('profile').profile,file)
 assert.equal(admin(src,'port',{...change,tunnel:''}).instances[0].tunnel,'')
 assert.equal(admin(src,'list').instances[1].tunnel,'tcp.example.org')
@@ -109,6 +109,8 @@ const restore=keep=>context.restoreInbounds(payload.inbounds,send('list').instan
 await restore(true)
 const listeners=send('list').instances
 assert.equal(listeners.length,4)
+assert.equal(listeners.find(x=>x.slot===10).binding,'all')
+assert.equal(listeners.find(x=>x.slot===10).tuning,'latency')
 assert.equal(listeners.find(x=>x.slot===10).dns,'8.8.8.8,8.8.4.4')
 assert.equal(listeners.find(x=>x.slot===8).dns,'9.9.9.9')
 assert.equal(listeners.find(x=>x.slot===9).dns,'1.1.1.1,1.0.0.1')

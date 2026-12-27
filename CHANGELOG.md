@@ -1,3 +1,7 @@
+# 0.11.0-alpha
+
+Per-inbound listening address, optional TCP and UDP performance modes, and migration for existing Backhaul listeners.
+
 # 0.10.4-alpha
 
 Save resolved DNS addresses when editing inbounds and repair literal vps DNS values on startup.

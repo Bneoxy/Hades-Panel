@@ -1,4 +1,4 @@
-# Hades Panel · 0.10.4-alpha
+# Hades Panel · 0.11.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -88,3 +88,9 @@ Activity log > VPN connection log shows the most recent connection and IP reject
 Hades uses Nyr-style TCP or UDP, verb 3, UDP exit notifications, local IPv4 binding and source NAT from the default route. Without an IPv4 source it falls back to wildcard binding and masquerading. When a global IPv6 source route exists, Hades enables IPv6 forwarding, IPv6 source NAT and one routed tunnel prefix per inbound. Hades retains its named interfaces, management socket, access hooks, host filtering and duplicate-cn for connection limits. OpenVPN pool persistence is incompatible with duplicate-cn. Client certificates retain stable internal IDs. Test both address families on staging before deployment.
 
 TCP is the default for new installs and listeners. Existing inbound protocols remain unchanged. Run sudo hades diagnose for read-only forwarding, routing, pushed DNS and NAT checks.
+
+## Inbound performance and Backhaul
+
+In Inbounds > Edit, Listen on defaults to the VPS route address for new listeners. All interfaces allows local Backhaul forwarding and also accepts connections on other addresses. Review the firewall. The first upgrade preserves existing managed files without a local directive as All interfaces. The outbound NAT address is independent. Portable backups include both options.
+
+Performance defaults to Standard. TCP Low latency enables tcp-nodelay on the server and pushes it to compatible clients. UDP Fast I/O enables fast-io. UDP Smaller TCP segments applies mssfix 1360 on the server for TCP transfers inside a UDP tunnel. Try one mode at a time and compare ping under load, throughput and loss on the same connection. Changing modes restarts the running inbound. Switch back to Standard if results worsen. No client file changes are required when the protocol and endpoint stay the same.

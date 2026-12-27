@@ -92,6 +92,17 @@ export function main(test=false){
  db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS instances(slot INTEGER PRIMARY KEY,proto TEXT,port INTEGER,enabled INTEGER DEFAULT 1,UNIQUE(proto,port)); CREATE TABLE IF NOT EXISTS usage(day TEXT,id TEXT,up INTEGER,down INTEGER,seconds INTEGER,PRIMARY KEY(day,id));CREATE TABLE IF NOT EXISTS audit(at INTEGER,action TEXT,target TEXT);PRAGMA user_version=1")
  if(!db.prepare('PRAGMA table_info(instances)').all().some(c=>c.name==='dns'))
    db.exec("ALTER TABLE instances ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1,1.0.0.1'")
+ if(!db.prepare('PRAGMA table_info(instances)').all().some(c=>c.name==='binding')){
+   db.exec("BEGIN IMMEDIATE; ALTER TABLE instances ADD COLUMN binding TEXT NOT NULL DEFAULT 'route'; ALTER TABLE instances ADD COLUMN tuning TEXT NOT NULL DEFAULT 'standard'")
+   try{
+     if(!demo)for(const {slot} of db.prepare('SELECT slot FROM instances').all()){
+       const path=dir+'hades'+slot+'.conf'
+       if(fs.existsSync(path)&&!/^local\s/m.test(read(path)))
+         db.prepare("UPDATE instances SET binding='all' WHERE slot=?").run(slot)
+     }
+     db.exec('COMMIT')
+   }catch(err){db.exec('ROLLBACK');throw err}
+ }
  const network=demo?{}:routes()
  const defaultDns=()=>{
    const dns=demo?'':vpsDns()
@@ -286,7 +297,7 @@ export function main(test=false){
    const recent=db.prepare('SELECT ip,endpoint,connected FROM peer_history WHERE client=? AND connected>=? ORDER BY connected DESC LIMIT 100').all(u.id,cutoff())
    return {live,recent,lockedIp:u.lockedIp}
  }
- if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled,dns})=>({port,proto,tunnel,enabled,dns:dns.startsWith('vps:')?'vps':dns})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
+ if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled,binding,tuning,dns})=>({port,proto,tunnel,enabled,binding,tuning,dns:dns.startsWith('vps:')?'vps':dns})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
  if(root&&p.action==='importSub'){
  if(p.record?.lockedIp!==undefined&&p.record.lockedIp!==''&&!net.isIPv4(p.record.lockedIp))return {error:'Invalid IP lock'}
  const keys=p.record?.inbounds===undefined?instances().map(endpointKey):p.record.inbounds
@@ -329,19 +340,22 @@ export function main(test=false){
   if(!resolved)return {error:'No usable VPS IPv4 DNS found. Select another provider or enter custom DNS.'}
   dns='vps:'+resolved
  }else if(typeof dns!=='string'||dns.split(',').length>2||!dns.split(',').every(ip=>net.isIPv4(ip)))return {error:'Choose one or two valid IPv4 DNS servers.'}
+ if(p.binding!==undefined&&!['route','all'].includes(p.binding))return {error:'Invalid listener address'}
+ if(p.tuning!==undefined&&!['standard',...(protocol==='tcp'?['latency']:['fast','small'])].includes(p.tuning))return {error:'Invalid performance setting'}
  if(p.editInbound){
  const old=instances().find(x=>x.slot===p.slot)
  if(!old||old.proto!==p.previousProto||old.port!==p.previousPort)return {error:'Inbound changed. Refresh and retry.'}
  if(endpoint&&endpoint.slot!==old.slot)return {error:'Endpoint exists'}
- if(endpoint&&(p.dns===undefined||dns===old.dns))setHost(old.slot,tunnel)
+ const binding=p.binding??old.binding,tuning=p.tuning??(protocol===old.proto?old.tuning:'standard')
+ if(endpoint&&binding===old.binding&&tuning===old.tuning&&(p.dns===undefined||dns===old.dns))setHost(old.slot,tunnel)
  else{
- const next={...old,proto:protocol,port,dns:p.dns===undefined?old.dns:dns}
+ const next={...old,proto:protocol,port,binding,tuning,dns:p.dns===undefined?old.dns:dns}
  const updated=template.replace(/^proto .+$/m,'proto '+protocol).replace(/^(remote \S+) \d+/m,'$1 '+port)
  const primaryEdit=old.slot===8&&!endpoint
  const commit=()=>{
   db.exec('BEGIN IMMEDIATE')
   try{
-   db.prepare('UPDATE instances SET proto=?,port=?,dns=? WHERE slot=?').run(protocol,port,next.dns,old.slot)
+   db.prepare('UPDATE instances SET proto=?,port=?,dns=?,binding=?,tuning=? WHERE slot=?').run(protocol,port,next.dns,binding,tuning,old.slot)
    for(const row of db.prepare('SELECT id,inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all()){
     const keys=assignments(row)
     if(keys.includes(endpointKey(old)))db.prepare('UPDATE users SET inboundKeys=? WHERE id=?').run(JSON.stringify(keys.map(k=>k===endpointKey(old)?endpointKey(next):k)),row.id)
@@ -375,11 +389,12 @@ export function main(test=false){
  const slot=Array.from({length:200},(_,i)=>i+9).find(n=>!instances().some(x=>x.slot===n))
  if(!slot||!demo&&!available(slot,protocol,port))return {error:'Port or subnet busy'}
  if(p.dns===undefined)dns=defaultDns()
+ const binding=p.binding??'route',tuning=p.tuning??'standard'
  const enabled=p.enabled===0?0:1
- if(!demo&&enabled)service({...network,slot,proto:protocol,port,dns},'start')
+ if(!demo&&enabled)service({...network,slot,proto:protocol,port,dns,binding,tuning},'start')
  db.exec('BEGIN IMMEDIATE')
  try{
- db.prepare('INSERT INTO instances(slot,proto,port,enabled,dns) VALUES(?,?,?,?,?)').run(slot,protocol,port,enabled,dns)
+ db.prepare('INSERT INTO instances(slot,proto,port,enabled,dns,binding,tuning) VALUES(?,?,?,?,?,?,?)').run(slot,protocol,port,enabled,dns,binding,tuning)
  setHost(slot,tunnel)
  db.exec('COMMIT')
  }catch(err){db.exec('ROLLBACK');throw err}

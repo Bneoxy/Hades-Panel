@@ -41,14 +41,16 @@ export function managedConfig(body,x){
  if(body===legacy||body===legacy.replace('duplicate-cn\n',''))return true
  const local=body.match(/^local (\S+)\n/)?.[1]||''
  if(local&&!isIPv4(local))return false
- const expected=config({...x,local,ipv6:body.includes('\nserver-ipv6 ')})
- return body===expected||(x.proto==='tcp'&&body===expected.replace('proto tcp\n','proto tcp\ntcp-nodelay\n'))
+ const expected=config({...x,binding:'route',local,ipv6:body.includes('\nserver-ipv6 ')})
+ return body===expected||(x.proto==='tcp'&&x.tuning!=='latency'&&body===expected.replace('proto tcp\n','proto tcp\ntcp-nodelay\n'))
 }
-export function config({slot,proto,port,local,ipv6,dns="1.1.1.1,1.0.0.1"}){
+export function config({slot,proto,port,local,ipv6,binding='route',tuning='standard',dns="1.1.1.1,1.0.0.1"}){
 if(!dns.replace(/^vps:/,'').split(',').every(isIPv4))throw Error('Invalid DNS resolver')
-return (local?'local '+local+'\n':'')+`port ${port}
+const flags=proto==='tcp'?(tuning==='latency'?'tcp-nodelay\n':''):
+  tuning==='fast'?'fast-io\n':tuning==='small'?'mssfix 1360\n':''
+return (binding!=='all'&&local?'local '+local+'\n':'')+`port ${port}
 proto ${proto}
-dev hades${slot}
+${flags}dev hades${slot}
 dev-type tun
 duplicate-cn
 ca ca.crt

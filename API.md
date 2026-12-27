@@ -15,3 +15,5 @@ Client save accepts inbounds as a nonempty array of unique protocol:port strings
 Admin clientIps accepts id and returns live and recent entries with ip, endpoint and connected (Unix seconds). Subscription tokens cannot request this action. link and rotateLink include origin when a panel domain is set.
 
 Admin lockIp accepts id, ip and previous. Use an empty string for no lock. clientIps returns lockedIp. Admin ipLog returns the last 100 connection and IP rejection summaries.
+
+Port create and edit accept binding (route or all) and tuning (standard, latency for TCP, fast or small for UDP). These are optional in v2 backups.

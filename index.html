@@ -100,6 +100,9 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <dialog id=inbound><form id=createInbound><h2 id=inboundTitle>Add inbound</h2>
 <label class=endpointField>Protocol<select id=protocol><option value=tcp>TCP</option><option value=udp>UDP</option></select></label>
 <label class=endpointField>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
+<label>Listen on<select id=binding><option value=route>VPS route address</option><option value=all>All interfaces (Backhaul)</option></select></label>
+<small>All interfaces includes localhost and other networks. Check your firewall.</small>
+<label>Performance<select id=tuning></select></label><small id=tuningHint></small>
 <label>DNS servers<select id=dns><option value="vps">Default VPS DNS</option><option value="1.1.1.1,1.0.0.1">Cloudflare</option><option value="8.8.8.8,8.8.4.4">Google</option><option value="9.9.9.9,149.112.112.112">Quad9</option><option value="208.67.222.222,208.67.220.220">OpenDNS</option><option value="95.85.95.85,2.56.220.2">Gcore</option><option value="94.140.14.14,94.140.15.15">AdGuard DNS</option><option value="custom">Custom IPv4</option></select></label>
 <small id=vpsHint hidden>Use the VPS upstream IPv4 resolvers detected when saving. Private addresses must be reachable through the VPN.</small>
 <label id=dnsFields hidden>One or two IPv4 addresses, comma separated<input id=resolvers placeholder="1.1.1.1, 8.8.8.8"></label>
@@ -174,7 +177,7 @@ function render(){
   $('routes').innerHTML='<table><thead><tr><th>Inbound</th><th>Protocol</th><th>Port</th><th>Tunneled domain</th><th>DNS</th><th>VPN subnet</th><th>Status</th><th>Online</th><th>Actions</th></tr></thead><tbody>'+instances.map(x=>{
     const connected=data.users.filter(u=>u.connections.includes(x.proto+'/'+x.port)).length
     const action=(a,label)=>'<button data-slot="'+x.slot+'" data-op="'+a+'">'+label+'</button>'
-    return '<tr><td>'+(x.slot===8?'Primary':'Inbound '+x.slot)+'</td><td>'+x.proto.toUpperCase()+'</td><td>'+x.port+'</td><td class=domain>'+esc(x.tunnel||'Original address')+'</td><td>'+esc(x.dns).replace(/^vps:/,'VPS<br>').replace(',','<br>')+'</td><td>10.'+x.slot+'.0.0/24</td><td><span class="badge '+x.health+'">'+x.health+'</span></td><td>'+(x.health==='Unknown'?'&mdash;':connected)+'</td><td>'+action('edit','Edit')+action('toggle',x.enabled?'Stop':'Start')+(x.slot===8?'':action('remove','Remove'))+'</td></tr>'
+    return '<tr><td>'+(x.slot===8?'Primary':'Inbound '+x.slot)+'<small>'+(x.binding==='all'?'All interfaces':'Route address')+' / '+modes[x.tuning||'standard'][0]+'</small></td><td>'+x.proto.toUpperCase()+'</td><td>'+x.port+'</td><td class=domain>'+esc(x.tunnel||'Original address')+'</td><td>'+esc(x.dns).replace(/^vps:/,'VPS<br>').replace(',','<br>')+'</td><td>10.'+x.slot+'.0.0/24</td><td><span class="badge '+x.health+'">'+x.health+'</span></td><td>'+(x.health==='Unknown'?'&mdash;':connected)+'</td><td>'+action('edit','Edit')+action('toggle',x.enabled?'Stop':'Start')+(x.slot===8?'':action('remove','Remove'))+'</td></tr>'
   }).join('')+'</tbody></table>'
  }
  $('tabs').lastElementChild.hidden=!root
@@ -244,6 +247,20 @@ if(typeof window!=='undefined'){
 $('tabs').onclick=e=>{if(e.target.tagName==='BUTTON')go([...$('tabs').children].indexOf(e.target))}
 $('openClients').onclick=()=>go(0)
 $('openInbounds').onclick=()=>go(1)
+const modes={
+ standard:['Standard','Use OpenVPN defaults.'],
+ latency:['Low latency','Send small TCP packets immediately. Reconnect to apply.'],
+ fast:['Fast I/O','Reduce UDP processing overhead on Linux.'],
+ small:['Smaller TCP segments','Try this if large transfers stall over UDP. Applies MSS 1360 to TCP traffic inside the VPN.']
+}
+function setModes(selected='standard'){
+ const keys=$('protocol').value==='tcp'?['standard','latency']:['standard','fast','small']
+ $('tuning').innerHTML=keys.map(k=>'<option value="'+k+'">'+modes[k][0]+'</option>').join('')
+ $('tuning').value=keys.includes(selected)?selected:'standard'
+ $('tuningHint').textContent=modes[$('tuning').value][1]
+}
+$('protocol').onchange=()=>setModes()
+$('tuning').onchange=()=>{$('tuningHint').textContent=modes[$('tuning').value][1]}
 let editingInbound=null
 $('dns').onchange=()=>{$('dnsFields').hidden=$('dns').value!=='custom';$('vpsHint').hidden=$('dns').value!=='vps'}
 function openInbound(x=null){
@@ -254,6 +271,8 @@ function openInbound(x=null){
  $('inboundTitle').textContent=x?'Edit inbound':'Add inbound'
  $('submitInbound').textContent=x?'Save changes':'Add inbound'
  if(x){$('protocol').value=x.proto;$('portNumber').value=x.port;$('tunnel').value=x.tunnel||''}
+ $('binding').value=x?.binding||'route'
+ setModes(x?.tuning)
  const dns=x?.dns||'vps'
  $('dns').value=dns.startsWith('vps:')?'vps':dns
  if(!$('dns').value){$('dns').value='custom';$('resolvers').value=dns}
@@ -265,9 +284,10 @@ $('cancelInbound').onclick=()=>$('inbound').close()
 $('createInbound').onsubmit=async e=>{
  e.preventDefault()
  const dns=$('dns').value==='custom'?$('resolvers').value.split(',').map(ip=>ip.trim()).join(','):$('dns').value
- if(editingInbound&&editingInbound.dns!==dns&&editingInbound.port===+$('portNumber').value&&editingInbound.proto===$('protocol').value&&editingInbound.enabled&&!confirm('Changing DNS will reconnect clients on this inbound. Continue?'))return
+ const binding=$('binding').value,tuning=$('tuning').value
+ if(editingInbound&&(editingInbound.binding!==binding||editingInbound.tuning!==tuning||editingInbound.dns!==dns)&&editingInbound.port===+$('portNumber').value&&editingInbound.proto===$('protocol').value&&editingInbound.enabled&&!confirm('Changing settings will reconnect clients on this inbound. Continue?'))return
  if(editingInbound&&(editingInbound.port!==+$('portNumber').value||editingInbound.proto!==$('protocol').value)&&!confirm('Changing this endpoint disconnects its clients. Download and import updated profiles afterwards. Continue?'))return
- if(await api('port',{dns,proto:$('protocol').value,port:+$('portNumber').value,tunnel:$('tunnel').value,editInbound:!!editingInbound,previousProto:editingInbound?.proto,previousPort:editingInbound?.port,slot:editingInbound?.slot}))$('inbound').close()
+ if(await api('port',{dns,binding,tuning,proto:$('protocol').value,port:+$('portNumber').value,tunnel:$('tunnel').value,editInbound:!!editingInbound,previousProto:editingInbound?.proto,previousPort:editingInbound?.port,slot:editingInbound?.slot}))$('inbound').close()
  else $('inboundError').textContent=$('error').textContent||'Please retry.'
 }
 $('routes').onclick=e=>{
@@ -416,6 +436,8 @@ function readBackup(value){
  const keys=new Set()
  for(const x of value.inbounds){
    const code=inboundKey(x)
+   if(x.binding!==undefined&&!['route','all'].includes(x.binding))throw Error('Invalid binding in backup.')
+   if(x.tuning!==undefined&&!(x.proto==='tcp'?['standard','latency']:['standard','fast','small']).includes(x.tuning))throw Error('Invalid performance mode in backup.')
    if(x.dns!==undefined&&x.dns!=='vps'&&(typeof x.dns!=='string'||x.dns.split(',').length>2||!x.dns.split(',').every(ip=>ip.split('.').length===4&&ip.split('.').every(n=>/^(0|[1-9][0-9]{0,2})$/.test(n)&&+n<=255))))throw Error('Invalid DNS in backup.')
    if(!['tcp','udp'].includes(x.proto)||!Number.isInteger(x.port)||x.port<1||x.port>65535||
      ![0,1].includes(x.enabled)||typeof x.tunnel!=='string'||keys.has(code))throw Error('Invalid inbound in backup.')
@@ -429,14 +451,14 @@ function readBackup(value){
 async function restoreInbounds(items,existing,keepDomains,send,report){
  let count=0
  for(const x of items){
-   const {proto,port,enabled,dns}=x
+   const {proto,port,enabled,dns,binding,tuning}=x
    const tunnel=keepDomains?x.tunnel:''
    const current=existing.find(y=>inboundKey(y)===inboundKey(x))
    report('Restoring '+proto.toUpperCase()+' / '+port+' ('+(count+1)+' of '+items.length+')')
    try{
-     if(!current)await send('port',{proto,port,tunnel,enabled,dns})
+     if(!current)await send('port',{proto,port,tunnel,enabled,dns,binding,tuning})
      else{
-       if(dns!==undefined&&current.dns!==dns)await send('port',{proto,port,dns,slot:current.slot,previousProto:proto,previousPort:port,editInbound:true,tunnel})
+       if((dns!==undefined&&current.dns!==dns)||(binding!==undefined&&binding!==current.binding)||(tuning!==undefined&&tuning!==current.tuning))await send('port',{proto,port,dns,binding,tuning,slot:current.slot,previousProto:proto,previousPort:port,editInbound:true,tunnel})
        else if(current.tunnel!==tunnel)await send('port',{proto,port,slot:current.slot,editDomain:true,tunnel})
        if(current.enabled!==enabled)await send('port',{proto,port,toggle:true})
      }
