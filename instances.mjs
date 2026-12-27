@@ -1,6 +1,22 @@
+import {isIPv4} from 'node:net'
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',timeout:15000})
+export function vpsDns(read=path=>fs.readFileSync(path,'utf8')){
+ for(const path of ['/etc/resolv.conf','/run/systemd/resolve/resolv.conf']){
+  let text
+  try{text=read(path)}catch{continue}
+  const addresses=new Set()
+  for(const line of text.split('\n')){
+   const ip=line.match(/^\s*nameserver\s+([^\s#;]+)/)?.[1]
+   if(!ip||!isIPv4(ip)||/^(0|127|169\.254)\./.test(ip)||Number(ip.split('.')[0])>=224)continue
+   addresses.add(ip)
+   if(addresses.size===2)break
+  }
+  if(addresses.size)return [...addresses].join(',')
+ }
+ return ''
+}
 export function config({slot,proto,port,dns="1.1.1.1,1.0.0.1"}){
 return `port ${port}
 proto ${proto==='tcp'?'tcp4-server':'udp4'}
@@ -16,7 +32,7 @@ tls-crypt tc.key
 topology subnet
 server 10.${slot}.0.0 255.255.255.0
 push "redirect-gateway def1 bypass-dhcp"
-${dns.split(',').map(ip=>'push "dhcp-option DNS '+ip+'"').join('\n')}
+${dns.replace(/^vps:/,'').split(',').map(ip=>'push "dhcp-option DNS '+ip+'"').join('\n')}
 push "block-outside-dns"
 keepalive 10 120
 user nobody

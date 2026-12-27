@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {main,reason} from './panel.mjs'
-import {config,rebind} from './instances.mjs'
+import {config,rebind,vpsDns} from './instances.mjs'
 const {admin,api,meter,one,recordStatus}=main(true)
 const call=(action,args={})=>api(admin,{action,...args})
 const a=call('save',{name:'Sam',gb:1,hours:10,exp:0})
@@ -164,3 +164,9 @@ assert.doesNotMatch(config({...old,dns:'9.9.9.9'}),/1\.1\.1\.1/)
 assert.match(html,/class=actions.*btn\('edit'.*btn\('delete'/)
 assert.match(html,/rel=icon href="\/logo.svg"/)
 assert.doesNotMatch(html,/href="\/client"|New key/)
+
+assert.equal(vpsDns(path=>path==='/etc/resolv.conf'?'nameserver 127.0.0.53':'nameserver ::1\nnameserver 10.1.1.1\nnameserver 10.1.1.1\nnameserver 8.8.8.8'),'10.1.1.1,8.8.8.8')
+assert.equal(vpsDns(()=>'nameserver 127.0.0.1\nnameserver 169.254.169.254'),'')
+assert.match(config({...old,dns:'vps:8.8.8.8'}),/dhcp-option DNS 8.8.8.8/)
+assert.match(html,/94\.140\.14\.14,94\.140\.15\.15/)
+console.log('AdGuard and VPS resolver fallback passed')

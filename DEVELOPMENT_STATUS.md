@@ -1,4 +1,4 @@
-# 0.7.0-alpha · integration pending
+# 0.7.1-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -34,3 +34,5 @@ Managed profiles use Nyr protocol spelling and comment filtering. Synthetic TCP 
 Profile downloads use the client name with unsafe filename characters replaced. Simulated panel and subscription downloads preserve profile contents.
 
 Customer login removed in deployed builds. DNS push configuration and migration, branding and responsive actions added. Live Linux and browser verification pending.
+
+Added AdGuard and VPS DNS presets with resolver fallback tests. Live resolver reachability remains unverified.

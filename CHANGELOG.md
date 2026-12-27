@@ -1,3 +1,7 @@
+# 0.7.1-alpha
+
+AdGuard and VPS upstream DNS options per inbound.
+
 # 0.7.0-alpha
 
 Per-inbound DNS with backup restore, Hades shield and favicon, subscription-only client access and right-aligned client actions.

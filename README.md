@@ -1,4 +1,4 @@
-# Hades Panel · 0.7.0-alpha
+# Hades Panel · 0.7.1-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -63,4 +63,6 @@ Import restores inbounds before generating managed profiles. Matching protocol a
 
 In Clients, use Edit or Remove in the Actions column. Under Inbounds, Edit can change the protocol, port and tunneled domain for Primary or any other listener. Allow the new port in your provider firewall first. Port and protocol changes restart the affected running listener. Clients should download updated managed profiles from the same subscription links and import them again.
 
-Choose DNS in Add or Edit inbound. Cloudflare is the default. Choose Google, Quad9, OpenDNS or one or two comma-separated IPv4 addresses. Changes restart the affected running listener. OpenVPN pushes DNS on connection, so existing profiles can reconnect. Client DNS support depends on the device. Backups preserve each DNS choice.
+Choose DNS in Add or Edit inbound. Cloudflare is the default. Choose Google, Quad9, OpenDNS, AdGuard DNS, Use VPS DNS or one or two comma-separated IPv4 addresses. Changes restart the affected running listener. OpenVPN pushes DNS on connection, so existing profiles can reconnect. Client DNS support depends on the device. Backups preserve each DNS choice.
+
+Use VPS DNS reads up to two upstream IPv4 resolvers at save time, with systemd-resolved fallback. Check private resolvers are reachable by clients. Saving again refreshes the addresses. Backups restore this choice using the destination VPS.

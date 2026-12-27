@@ -81,7 +81,8 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <dialog id=inbound><form id=createInbound><h2 id=inboundTitle>Add inbound</h2>
 <label>Protocol<select id=protocol><option value=udp>UDP</option><option value=tcp>TCP</option></select></label>
 <label>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
-<label>DNS servers<select id=dns><option value="1.1.1.1,1.0.0.1">Cloudflare</option><option value="8.8.8.8,8.8.4.4">Google</option><option value="9.9.9.9,149.112.112.112">Quad9</option><option value="208.67.222.222,208.67.220.220">OpenDNS</option><option value="custom">Custom IPv4</option></select></label>
+<label>DNS servers<select id=dns><option value="1.1.1.1,1.0.0.1">Cloudflare</option><option value="8.8.8.8,8.8.4.4">Google</option><option value="9.9.9.9,149.112.112.112">Quad9</option><option value="208.67.222.222,208.67.220.220">OpenDNS</option><option value="94.140.14.14,94.140.15.15">AdGuard DNS</option><option value="vps">Use VPS DNS</option><option value="custom">Custom IPv4</option></select></label>
+<small id=vpsHint hidden>Use the VPS upstream IPv4 resolvers detected when saving. Private addresses must be reachable through the VPN.</small>
 <label id=dnsFields hidden>One or two IPv4 addresses, comma separated<input id=resolvers placeholder="1.1.1.1, 8.8.8.8"></label>
 <label>Tunneled domain (optional)<input id=tunnel maxlength=253 placeholder="vpn.example.com" autocomplete=off></label><small>Use a hostname without a port. Leave blank for the original VPN address. Applies to every client downloading this inbound.</small>
 <p id=inboundError class=warn role=alert></p>
@@ -154,7 +155,7 @@ function render(){
   $('routes').innerHTML='<table><thead><tr><th>Inbound</th><th>Protocol</th><th>Port</th><th>Tunneled domain</th><th>DNS</th><th>VPN subnet</th><th>Status</th><th>Online</th><th>Actions</th></tr></thead><tbody>'+instances.map(x=>{
     const connected=data.users.filter(u=>u.connections.includes(x.proto+'/'+x.port)).length
     const action=(a,label)=>'<button data-slot="'+x.slot+'" data-op="'+a+'">'+label+'</button>'
-    return '<tr><td>'+(x.slot===8?'Primary':'Inbound '+x.slot)+'</td><td>'+x.proto.toUpperCase()+'</td><td>'+x.port+'</td><td class=domain>'+esc(x.tunnel||'Original address')+'</td><td>'+esc(x.dns).replace(',','<br>')+'</td><td>10.'+x.slot+'.0.0/24</td><td><span class="badge '+x.health+'">'+x.health+'</span></td><td>'+(x.health==='Unknown'?'&mdash;':connected)+'</td><td>'+action('edit','Edit')+action('toggle',x.enabled?'Stop':'Start')+(x.slot===8?'':action('remove','Remove'))+'</td></tr>'
+    return '<tr><td>'+(x.slot===8?'Primary':'Inbound '+x.slot)+'</td><td>'+x.proto.toUpperCase()+'</td><td>'+x.port+'</td><td class=domain>'+esc(x.tunnel||'Original address')+'</td><td>'+esc(x.dns).replace(/^vps:/,'VPS<br>').replace(',','<br>')+'</td><td>10.'+x.slot+'.0.0/24</td><td><span class="badge '+x.health+'">'+x.health+'</span></td><td>'+(x.health==='Unknown'?'&mdash;':connected)+'</td><td>'+action('edit','Edit')+action('toggle',x.enabled?'Stop':'Start')+(x.slot===8?'':action('remove','Remove'))+'</td></tr>'
   }).join('')+'</tbody></table>'
  }
  $('tabs').lastElementChild.hidden=!root
@@ -225,7 +226,7 @@ $('tabs').onclick=e=>{if(e.target.tagName==='BUTTON')go([...$('tabs').children].
 $('openClients').onclick=()=>go(0)
 $('openInbounds').onclick=()=>go(1)
 let editingInbound=null
-$('dns').onchange=()=>{$('dnsFields').hidden=$('dns').value!=='custom'}
+$('dns').onchange=()=>{$('dnsFields').hidden=$('dns').value!=='custom';$('vpsHint').hidden=$('dns').value!=='vps'}
 function openInbound(x=null){
  editingInbound=x
  $('inboundError').textContent=''
@@ -235,7 +236,7 @@ function openInbound(x=null){
  $('submitInbound').textContent=x?'Save changes':'Add inbound'
  if(x){$('protocol').value=x.proto;$('portNumber').value=x.port;$('tunnel').value=x.tunnel||''}
  const dns=x?.dns||'1.1.1.1,1.0.0.1'
- $('dns').value=dns
+ $('dns').value=dns.startsWith('vps:')?'vps':dns
  if(!$('dns').value){$('dns').value='custom';$('resolvers').value=dns}
  $('dns').onchange()
  $('inbound').showModal()
@@ -358,7 +359,7 @@ function readBackup(value){
  const keys=new Set()
  for(const x of value.inbounds){
    const code=inboundKey(x)
-   if(x.dns!==undefined&&(typeof x.dns!=='string'||x.dns.split(',').length>2||!x.dns.split(',').every(ip=>ip.split('.').length===4&&ip.split('.').every(n=>/^(0|[1-9][0-9]{0,2})$/.test(n)&&+n<=255))))throw Error('Invalid DNS in backup.')
+   if(x.dns!==undefined&&x.dns!=='vps'&&(typeof x.dns!=='string'||x.dns.split(',').length>2||!x.dns.split(',').every(ip=>ip.split('.').length===4&&ip.split('.').every(n=>/^(0|[1-9][0-9]{0,2})$/.test(n)&&+n<=255))))throw Error('Invalid DNS in backup.')
    if(!['tcp','udp'].includes(x.proto)||!Number.isInteger(x.port)||x.port<1||x.port>65535||
      ![0,1].includes(x.enabled)||typeof x.tunnel!=='string'||keys.has(code))throw Error('Invalid inbound in backup.')
    keys.add(code)

@@ -1,7 +1,7 @@
 import {hostMonitor,subscriptions,managedProfile,domainName,initInboundDomains} from './subscriptions.mjs'
 import https from 'node:https'
 import {loadSettings,sessions} from './settings.mjs'
-import {available,service,rebind} from './instances.mjs'
+import {available,service,rebind,vpsDns} from './instances.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
 import http from 'node:http'
@@ -199,7 +199,7 @@ export function main(test=false){
  if(!root&&!me)return {error:'Invalid access key'}
  if(subscriber&&!['list','profile'].includes(p.action))return {error:'Forbidden'}
  const u=root?one(String(p.id)):me
- if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled,dns})=>({port,proto,tunnel,enabled,dns})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
+ if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled,dns})=>({port,proto,tunnel,enabled,dns:dns.startsWith('vps:')?'vps':dns})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
  if(root&&p.action==='importSub'){
  const keys=p.record?.inbounds===undefined?instances().map(endpointKey):p.record.inbounds
  if(!validSelection(keys))return {error:'Invalid client assignment. Restore the required inbounds first.'}
@@ -235,8 +235,12 @@ export function main(test=false){
  try{tunnel=domainName(p.tunnel??'')}catch{return {error:'Enter a hostname only, such as vpn.example.com, or leave blank.'}}
  if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
  if(p.remove&&endpoint&&db.prepare('SELECT inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all().some(row=>allowed(row,endpoint)))return {error:'Reassign clients using this inbound before removing it.'}
- const dns=p.dns===undefined?'1.1.1.1,1.0.0.1':p.dns
- if(typeof dns!=='string'||dns.split(',').length>2||!dns.split(',').every(ip=>net.isIPv4(ip)))return {error:'Choose one or two valid IPv4 DNS servers.'}
+ let dns=p.dns===undefined?'1.1.1.1,1.0.0.1':p.dns
+ if(dns==='vps'){
+  const resolved=vpsDns()
+  if(!resolved)return {error:'No usable VPS IPv4 DNS found. Select another provider or enter custom DNS.'}
+  dns='vps:'+resolved
+ }else if(typeof dns!=='string'||dns.split(',').length>2||!dns.split(',').every(ip=>net.isIPv4(ip)))return {error:'Choose one or two valid IPv4 DNS servers.'}
  if(p.editInbound){
  const old=instances().find(x=>x.slot===p.slot)
  if(!old||old.proto!==p.previousProto||old.port!==p.previousPort)return {error:'Inbound changed. Refresh and retry.'}
