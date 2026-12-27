@@ -49,3 +49,23 @@ echo 'Bootstrap extraction, runtime selection and checksum rejection passed'
   [[ $host == vpn.example.org && $proto == udp ]]
   echo 'IPv4 detection, NAT fallback and manual override passed'
 )
+
+# Exercise firewall upgrade from a blanket DROP with mocked commands.
+(
+  ip(){ echo 'default via 192.0.2.1 dev eth0'; }
+  panel_port(){ echo 9443; }
+  iptables(){
+    echo "$*" >>"$work/rules"
+    case "$*" in
+      *"-C INPUT -i hades8 -j DROP"*) return 0;;
+      *" -C "*|*" -S "*) return 1;;
+    esac
+    return 0
+  }
+  source <(sed 's|/opt/hades/node -p|panel_port|' firewall) up 8 tcp 1194
+  grep -Fq -- '-A HADES_LOCAL_8 -s 10.8.0.0/24 -p tcp -m multiport --dports 22,9443 -j RETURN' "$work/rules"
+  grep -Fq -- '-A HADES_LOCAL_8 -j DROP' "$work/rules"
+  grep -Fq -- '-I INPUT -i hades8 -j HADES_LOCAL_8' "$work/rules"
+  grep -Fq -- '-D INPUT -i hades8 -j DROP' "$work/rules"
+  echo 'SSH and configured panel port host filtering passed'
+)

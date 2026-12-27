@@ -1,3 +1,7 @@
+# 0.7.2-alpha
+
+Apply host firewall policy to VPN traffic for SSH and panel HTTPS. Upgrade the firewall helper on existing installs.
+
 # 0.7.1-alpha
 
 AdGuard and VPS upstream DNS options per inbound.

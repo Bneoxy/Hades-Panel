@@ -17,3 +17,24 @@ rule filter FORWARD -i "$dev" -o "$wan" -s "$net" -j ACCEPT
 rule filter FORWARD -o "$dev" -i "$wan" -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 rule nat POSTROUTING -s "$net" -o "$wan" -j MASQUERADE
 rule filter INPUT -i "$dev" -j DROP
+# Keep the old blanket drop in place until the replacement is ready.
+chain="HADES_LOCAL_$2"
+ipt(){ iptables -w 4 -t filter "$@"; }
+if [[ $action == up ]]; then
+  panel=$(/opt/hades/node -p "require('/var/lib/hades/web.json').port")
+  [[ $panel =~ ^[1-9][0-9]{0,4}$ && $panel -ge 1024 && $panel -le 65535 ]]
+  if ! ipt -S "$chain" >/dev/null 2>&1; then ipt -N "$chain"; fi
+  if ipt -C INPUT -i "$dev" -j "$chain" 2>/dev/null; then
+    ipt -D INPUT -i "$dev" -j "$chain"
+  fi
+  ipt -F "$chain"
+  # Return to normal host filtering instead of bypassing host policy.
+  ipt -A "$chain" -s "$net" -p tcp -m multiport --dports "22,$panel" -j RETURN
+  ipt -A "$chain" -j DROP
+  ipt -I INPUT -i "$dev" -j "$chain"
+  ipt -D INPUT -i "$dev" -j DROP
+elif ipt -S "$chain" >/dev/null 2>&1; then
+  ipt -D INPUT -i "$dev" -j "$chain" 2>/dev/null || true
+  ipt -F "$chain"
+  ipt -X "$chain"
+fi
