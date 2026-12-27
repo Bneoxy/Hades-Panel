@@ -7,6 +7,7 @@ base=$PWD
 [[ ! -e /var/lib/hades && ! -e /opt/hades && ! -e /usr/local/bin/hades && ! -e /etc/openvpn/server/easy-rsa ]] || { echo "Existing installation detected"; exit 1; }
 if compgen -G '/etc/openvpn/server/*.conf' >/dev/null; then echo 'Use a fresh VPS'; exit 1; fi
 source "$base/runtime.sh"
+echo 'Default panel login is admin / admin. Restrict panel traffic to trusted IPs before installation.'
 choose_endpoint
 panel_ip=$(detect_ipv4) || { echo 'Public IP unavailable'; exit 1; }
 read -rp 'Panel HTTPS port [8787]: ' web_port
@@ -76,7 +77,4 @@ systemctl enable --now hades
 systemctl is-active hades openvpn-server@hades8
 echo 'Hades Panel installed successfully.'
 /usr/local/bin/hades access
-if [[ -t 1 ]]; then
-  /opt/hades/node /opt/hades/settings.mjs code
-fi
 echo 'Management menu: sudo hades    Panel settings: sudo hades panel'

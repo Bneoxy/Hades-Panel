@@ -41,11 +41,11 @@ panel_menu() {
   while true; do
     access_info
     echo '1 Change username   2 Change password   3 Change HTTPS port'
-    echo '4 Default login code  5 Refresh IP and certificate   6 Logs   0 Back / exit'
+    echo '4 Refresh access details  5 Refresh IP and certificate   6 Logs   0 Back / exit'
     read -rp 'Panel action [0]: ' option || return 0
     case ${option,,} in
       0|q|'') return 0;;
-      4) settings code; continue;;
+      4) continue;;
       6) journalctl -u hades -n 50 --no-pager || true; continue;;
       1|2|3|5) ;;
       *) echo 'Unknown action'; continue;;

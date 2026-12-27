@@ -14,9 +14,9 @@ Hades detects your VPS IPv4 and suggests TCP 8787 for the panel. On a previous l
 
 ## Panel access
 
-Visit the printed https://PUBLIC-IP:PORT/ directly. Allow the chosen TCP port in host and provider firewalls, preferably only from trusted IPs. Compare the self-signed certificate SHA-256 fingerprint with sudo hades access before entering credentials. Stop on mismatch. Use admin / admin plus the private setup code printed in the terminal. Leave the new password blank to keep using the private code at every login. Set an optional 8 to 128 character password to retire the code. Customers use a blank username and their customer key.
+Visit the printed https://PUBLIC-IP:PORT/ directly. Allow the chosen TCP port in host and provider firewalls, preferably only from trusted IPs. Compare the self-signed certificate SHA-256 fingerprint with sudo hades access before entering credentials. Stop on mismatch. Default login is admin / admin. Anyone who can reach the panel can use these credentials until you change them. Restrict the port to trusted IPs before installation or upgrade. Custom credentials are preserved. Customers use a blank username and their customer key.
 
-Use sudo hades panel to change username (1), reset password (2), change HTTPS port (3), show default login code (4), or re-detect IP and renew certificate (5). Saving settings restarts Hades and may interrupt VPN sessions. Password reset completes setup. Change firewall rules separately.
+Use sudo hades panel to change username (1), reset password (2), change HTTPS port (3), refresh access details (4), or re-detect IP and renew certificate (5). Saving settings restarts Hades and may interrupt VPN sessions. Change firewall rules separately.
 
 ## Run locally
 

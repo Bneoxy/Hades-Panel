@@ -22,7 +22,7 @@ nav button.active{background:#40191f;color:#ff9199}#search{max-width:260px;margi
 @media(min-width:1050px){nav{position:absolute;left:0;top:80px;width:185px;padding:22px 10px;display:grid}nav button{text-align:left;padding:13px}#app{margin-left:145px}}
 </style>
 <header><b class=logo>H</b><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Logout</button></header>
-<main><section id=login><h1>Welcome back</h1><form id=auth><label>Admin username (leave blank for customer key)<input id=username autocomplete=username></label><label>Password or customer key<input required type=password id=key autocomplete=current-password></label><div hidden id=setup><p>Default login: admin / admin. Enter the private code from sudo hades panel (option 4). Leave the new password blank to keep using the code.</p><label>Private login code<input type=password id=code autocomplete=off></label><label>New password (optional, 8-128 characters)<input type=password id=newpass autocomplete=new-password></label></div><button class=primary>Login</button></form></section>
+<main><section id=login><h1>Welcome back</h1><form id=auth><label>Admin username (leave blank for customer key)<input id=username autocomplete=username></label><label>Password or customer key<input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form></section>
 <div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Live connections</button><button>Traffic</button><button>Activity log</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><div class=row id=stats></div>
 <section><div class=row><h2>Connection profiles</h2><select id=ports></select><button id=plus>New instance</button><button id=switch>Stop</button><button id=minus>Remove</button></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
 <section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
@@ -31,7 +31,6 @@ nav button.active{background:#40191f;color:#ff9199}#search{max-width:260px;margi
 <script>
 const $=id=>document.getElementById(id),esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),size=n=>(n/1e9).toFixed(3)+' GB'
 let key='',data,editing='',busy=false,view=0
-if(typeof fetch==='function')fetch('/setup').then(r=>r.json()).then(d=>{$('setup').hidden=!d.setup}).catch(()=>{})
 $('logout').onclick=async()=>{try{await fetch('/api',{method:'POST',headers:{Authorization:key},body:JSON.stringify({action:'logout'})})}finally{location.reload()}}
 $('auth').onsubmit=async e=>{
  e.preventDefault()
@@ -39,8 +38,7 @@ $('auth').onsubmit=async e=>{
  $('key').value=''
  try{
  if(user){
- const body=JSON.stringify({action:'login',user,password,code:$('code').value.trim(),next:$('newpass').value})
- $('code').value=$('newpass').value=''
+ const body=JSON.stringify({action:'login',user,password})
  const r=await fetch('/api',{method:'POST',headers:{Authorization:'login'},body})
  const d=await r.json()
  if(!d.session)throw Error(d.error||'Login failed')

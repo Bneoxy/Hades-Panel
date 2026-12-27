@@ -13,6 +13,6 @@ Offline bootstrap fixtures passed for source extraction, Node archive selection,
 Automatic endpoint discovery uses local routing, bounded HTTPS fallback and a manual override. Offline tests cover all three paths.
 
 
-Direct IP HTTPS with a self-signed certificate, private factory login code, password login, configurable port and username, and a web upgrade are implemented. Offline login, IP certificate, named-pipe TLS handshake and menu tests passed. Real Linux upgrade, firewall and browser sign-in are unverified.
+Direct IP HTTPS with a self-signed certificate, username and password login, configurable port and username, and a web upgrade are implemented. Offline login, IP certificate, named-pipe TLS handshake and menu tests passed. Real Linux upgrade, firewall and browser sign-in are unverified.
 
-Optional password changes (8-128 characters), Login label and in-place HTTPS updates. Existing custom passwords are preserved.
+Default admin / admin login works without a private code. Custom passwords and usernames remain configurable from the CLI.

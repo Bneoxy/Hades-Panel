@@ -15,6 +15,7 @@ else
   read -rp 'Panel TCP port [8787]: ' port
   port=${port:-8787}
 fi
+echo 'The private code requirement will be removed. Without a custom password, anyone who can reach the panel can try admin / admin. Restrict access before proceeding.'
 echo 'This restarts Hades and interrupts VPN sessions.'
 read -rp 'Upgrade existing installation [y/N]? ' answer
 case ${answer,,} in yes|y) ;; *) exit 0;; esac
@@ -48,5 +49,4 @@ systemctl restart hades
 "$app/check-web"
 trap - ERR
 /usr/local/bin/hades access
-if [[ $existing == no && -t 1 ]]; then "$app/node" "$app/settings.mjs" code; fi
 echo 'Panel settings: sudo hades panel'

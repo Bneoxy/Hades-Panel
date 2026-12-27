@@ -25,12 +25,12 @@ else if(process.argv[1]===import.meta.filename)main()
 function web(tls){
  const attempts=new Map()
  const pending=new Map(), html=read('index.html')
- process.on('message',({id,result,setupComplete})=>{if(setupComplete&&tls)tls.setup=false;else pending.get(id)?.(result)})
+ process.on('message',({id,result})=>pending.get(id)?.(result))
  const serve=async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
- if(req.url==='/setup'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({setup:!!tls?.setup}))}
+ if(req.url==='/health'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true}))}
  if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
  if(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization||pending.size>100)return res.writeHead(403).end()
  try{
@@ -217,13 +217,12 @@ export function main(test=false){
  }
  if(test)return {admin,api,meter,one}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
- child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port,setup:!!settings.setup}:false)
+ child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port}:false)
  child.on('exit',()=>process.exit(1))
  child.on('message',async({id,key,p})=>{
  try{
   if(auth&&p?.action==='login'){
     const result=await auth.login(p)
-    if(result.session&&!settings.setup)child.send({setupComplete:true})
     child.send({id,result})
   }else if(auth&&p?.action==='logout'){
     auth.logout(key)

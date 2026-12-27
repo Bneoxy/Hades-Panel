@@ -23,7 +23,7 @@ export async function password(text){
   const salt=random()
   return {salt,hash:(await derive(text,salt)).toString('hex'),setup:null}
 }
-export function sessions(config,persist=save){
+export function sessions(config){
   const tokens=new Map()
   let running=false, failures=0, windowStart=0
   function accepted(key){
@@ -32,7 +32,7 @@ export function sessions(config,persist=save){
     return true
   }
   async function login(p){
-    const bad={error:'Invalid username, password or setup code'}
+    const bad={error:'Invalid username or password'}
     if(Date.now()-windowStart>60000){failures=0;windowStart=Date.now()}
     if(running||failures>=30)return {error:'Login busy. Try again shortly.'}
     failures++
@@ -40,15 +40,7 @@ export function sessions(config,persist=save){
     running=true
     try{
       if(config.setup){
-        if(p.password!=='admin'||typeof p.code!=='string'||!/^[a-f0-9]{48}$/.test(p.code)||
-           !timingSafeEqual(Buffer.from(p.code),Buffer.from(config.setup)))return bad
-        if(p.next!==undefined&&p.next!==''){
-        if(typeof p.next!=='string'||p.next.trim().length<8||p.next.length>128)return {error:'Choose a new password of 8 to 128 characters.'}
-        const next={...config,...await password(p.next)}
-        persist(next,config)
-        Object.assign(config,next)
-        tokens.clear()
-        }
+        if(p.password!=='admin')return bad
       }else if(!timingSafeEqual(await derive(p.password,config.salt),Buffer.from(config.hash,'hex')))return bad
       failures=0
       for(const key of tokens.keys())accepted(key)
@@ -75,19 +67,14 @@ async function cli([op,arg,port]){
   const old=fs.existsSync(path)?loadSettings():null
   if(op==='init'&&old)throw Error('Already configured')
   if(!old&&op!=='init')throw Error('Run the panel upgrade first')
-  const c=old?{...old}:{user:'admin',setup:random()}
+  const c=old?{...old}:{user:'admin',setup:true}
   if(op==='info'){
     console.log('Panel URL       https://'+c.ip+':'+c.port+'/')
     console.log('Panel TCP port  '+c.port+' (allow in VPS and provider firewall)')
     console.log('Admin username  '+c.user)
-    console.log(c.setup?'Initial password: admin | use sudo hades panel, option 4 for setup code':'Password        custom (reset via sudo hades panel)')
+    console.log(c.setup?'Password        admin (public default; change with sudo hades panel)':'Password        custom (reset via sudo hades panel)')
     console.log('TLS SHA-256     '+new X509Certificate(c.cert).fingerprint256)
     console.log('Compare the browser certificate fingerprint before entering credentials.')
-    return
-  }
-  if(op==='code'){
-    if(!process.stdout.isTTY)throw Error('Private terminal required')
-    console.log(c.setup?'Default login code: '+c.setup:'Setup complete. Use option 2 to reset your password.')
     return
   }
   if(op==='init'||op==='ip')Object.assign(c,certificate(arg))
