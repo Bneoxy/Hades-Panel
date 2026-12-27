@@ -1,7 +1,7 @@
 import {hostMonitor,subscriptions,managedProfile,domainName,initInboundDomains} from './subscriptions.mjs'
 import https from 'node:https'
 import {loadSettings,sessions,panelOrigin} from './settings.mjs'
-import {available,service,rebind,vpsDns} from './instances.mjs'
+import {available,service,rebind,vpsDns,routes} from './instances.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
 import http from 'node:http'
@@ -91,9 +91,17 @@ export function main(test=false){
  db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS instances(slot INTEGER PRIMARY KEY,proto TEXT,port INTEGER,enabled INTEGER DEFAULT 1,UNIQUE(proto,port)); CREATE TABLE IF NOT EXISTS usage(day TEXT,id TEXT,up INTEGER,down INTEGER,seconds INTEGER,PRIMARY KEY(day,id));CREATE TABLE IF NOT EXISTS audit(at INTEGER,action TEXT,target TEXT);PRAGMA user_version=1")
  if(!db.prepare('PRAGMA table_info(instances)').all().some(c=>c.name==='dns'))
    db.exec("ALTER TABLE instances ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1,1.0.0.1'")
- db.prepare('INSERT OR IGNORE INTO instances(slot,proto,port,enabled) VALUES(8,?,?,1)').run(proto,primary)
+ const network=demo?{}:routes()
+ const defaultDns=()=>{
+   const dns=demo?'':vpsDns()
+   if(dns)return 'vps:'+dns
+   if(!demo)console.warn('No usable VPS IPv4 DNS. Using Cloudflare for this new inbound.')
+   return '1.1.1.1,1.0.0.1'
+ }
+ if(!db.prepare('SELECT 1 FROM instances WHERE slot=8').get())
+   db.prepare('INSERT INTO instances(slot,proto,port,enabled,dns) VALUES(8,?,?,1,?)').run(proto,primary,defaultDns())
  initInboundDomains(db)
- const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all()
+ const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all().map(row=>({...row,...network}))
  const setHost=(slot,host)=>db.prepare('INSERT OR REPLACE INTO inbound_domains VALUES(?,?)').run(slot,host)
  const ports=()=>instances().map(x=>x.port)
  const endpointKey=x=>x.proto+':'+x.port
@@ -348,8 +356,9 @@ export function main(test=false){
  if(endpoint)return {error:'Endpoint exists'}
  const slot=Array.from({length:200},(_,i)=>i+9).find(n=>!instances().some(x=>x.slot===n))
  if(!slot||!demo&&!available(slot,protocol,port))return {error:'Port or subnet busy'}
+ if(p.dns===undefined)dns=defaultDns()
  const enabled=p.enabled===0?0:1
- if(!demo&&enabled)service({slot,proto:protocol,port,dns},'start')
+ if(!demo&&enabled)service({...network,slot,proto:protocol,port,dns},'start')
  db.exec('BEGIN IMMEDIATE')
  try{
  db.prepare('INSERT INTO instances(slot,proto,port,enabled,dns) VALUES(?,?,?,?,?)').run(slot,protocol,port,enabled,dns)
@@ -415,7 +424,7 @@ export function main(test=false){
  if(root&&['save','reset','renew','topup','toggle','rotate','kick','delete','port'].includes(p.action))db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.action,u?.id|| (p.action==='port'?protocol+port:'new'))
  const history=db.prepare("SELECT day,sum(up) up,sum(down) down FROM usage WHERE (? OR id=?) GROUP BY day ORDER BY day DESC LIMIT 30").all(+root,me?.id||'')
  const audit=root?db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 30').all():[]
- return {root,issued:test?issued:undefined,demo,metrics:root?metrics():undefined,history,audit,instances:(root?instances():visible(me)).map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:root?ports():visible(me).map(x=>x.port),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,inboundKeys,...x})=>({...x,inbounds:assignments({inboundKeys}),connected:countFor(x.id),external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
+ return {root,issued:test?issued:undefined,demo,metrics:root?metrics():undefined,history,audit,instances:(root?instances():visible(me)).map(({local,ipv6,...x})=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:root?ports():visible(me).map(x=>x.port),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,inboundKeys,...x})=>({...x,inbounds:assignments({inboundKeys}),connected:countFor(x.id),external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
  }
  if(test)return {admin,api,meter,one,recordStatus,admit,depart}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})

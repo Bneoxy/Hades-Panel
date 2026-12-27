@@ -68,4 +68,11 @@ echo 'Bootstrap extraction, runtime selection and checksum rejection passed'
   grep -Fq -- '-I INPUT -i hades8 -j HADES_LOCAL_8' "$work/rules"
   grep -Fq -- '-D INPUT -i hades8 -j DROP' "$work/rules"
   echo 'SSH and configured panel port host filtering passed'
+  ip(){ if [[ $1 == -6 ]]; then echo '2606:4700:4700::1111 dev eth1 src 2001:db8::1'; else echo 'default via 192.0.2.1 dev eth0'; fi; }
+  sysctl(){ echo 1; }
+  ip6tables(){ iptables "$@"; }
+  source <(sed 's|/opt/hades/node -p|panel_port|' firewall) up 8 udp 1194 192.0.2.5 2001:db8::1 fddd:1194:1194:1194::/64
+  grep -Fq -- '-o eth0 -j SNAT --to-source 192.0.2.5' "$work/rules"
+  grep -Fq -- '-o eth1 -j SNAT --to-source 2001:db8::1' "$work/rules"
+  echo 'Dual-stack firewall generation passed'
 )

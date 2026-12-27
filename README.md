@@ -1,4 +1,4 @@
-# Hades Panel · 0.9.0-alpha
+# Hades Panel · 0.10.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -63,9 +63,9 @@ Import restores inbounds before generating managed profiles. Matching protocol a
 
 In Clients, use Edit or Remove in the Actions column. Under Inbounds, Edit can change the protocol, port and tunneled domain for Primary or any other listener. Allow the new port in your provider firewall first. Port and protocol changes restart the affected running listener. Clients should download updated managed profiles from the same subscription links and import them again.
 
-Choose DNS in Add or Edit inbound. Cloudflare is the default. Choose Google, Quad9, OpenDNS, AdGuard DNS, Use VPS DNS or one or two comma-separated IPv4 addresses. Changes restart the affected running listener. OpenVPN pushes DNS on connection, so existing profiles can reconnect. Client DNS support depends on the device. Backups preserve each DNS choice.
+Choose DNS in Add or Edit inbound. Default VPS DNS is selected for new listeners. Choose Cloudflare, Google, Quad9, OpenDNS, Gcore, AdGuard DNS or one or two comma-separated IPv4 addresses. Changes restart the affected running listener. OpenVPN pushes DNS on connection, so existing profiles can reconnect. Client DNS support depends on the device. Backups preserve each DNS choice.
 
-Use VPS DNS reads up to two upstream IPv4 resolvers at save time, with systemd-resolved fallback. Check private resolvers are reachable by clients. Saving again refreshes the addresses. Backups restore this choice using the destination VPS.
+Default VPS DNS reads up to two upstream IPv4 resolvers at save time, with systemd-resolved fallback. Fresh installations fall back to Cloudflare if detection fails. Explicit VPS DNS selection reports a missing resolver. Upgrades keep saved DNS choices. Check private resolvers are reachable by clients. Saving again refreshes the addresses. Backups restore this choice using the destination VPS.
 
 While connected, use ssh USER@10.8.0.1 for Primary or 10.SLOT.0.1 for another inbound. All VPN clients can reach normal host filtering for TCP 22 and the configured HTTPS panel port. Restrict access with your host firewall and change default credentials before sharing profiles. Use the original panel hostname for TLS.
 
@@ -82,3 +82,7 @@ Clients > IPs shows current OpenVPN source addresses and up to 100 recent IP and
 Clients > IPs lets an administrator choose a current or recent source IPv4, type one, or unlock. The lock applies to every managed inbound for that account. Existing sessions from other addresses are targeted for disconnect. Clients can still open their private subscription page. A changed public IP can lock out a legitimate client. NAT and relay users may share an IP. Portable backups include configured locks but exclude historical IPs.
 
 Activity log > VPN connection log shows the most recent connection and IP rejection for each client, source and endpoint over seven days, up to 100 rows. This does not track websites or search queries.
+
+## OpenVPN settings
+
+Hades uses Nyr-style TCP or UDP, verb 3, UDP exit notifications, local IPv4 binding and source NAT from the default route. Without an IPv4 source it falls back to wildcard binding and masquerading. When a global IPv6 source route exists, Hades enables IPv6 forwarding, IPv6 source NAT and one routed tunnel prefix per inbound. Hades retains its named interfaces, management socket, access hooks, host filtering and duplicate-cn for connection limits. OpenVPN pool persistence is incompatible with duplicate-cn. Client certificates retain stable internal IDs. Test both address families on staging before deployment.

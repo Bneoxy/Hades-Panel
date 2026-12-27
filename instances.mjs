@@ -1,4 +1,4 @@
-import {isIPv4} from 'node:net'
+import {isIPv4,isIPv6} from 'node:net'
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',timeout:15000})
@@ -17,9 +17,29 @@ export function vpsDns(read=path=>fs.readFileSync(path,'utf8')){
  }
  return ''
 }
-export function config({slot,proto,port,dns="1.1.1.1,1.0.0.1"}){
-return `port ${port}
-proto ${proto==='tcp'?'tcp4-server':'udp4'}
+export function routes(exec=run){
+ const source=(family,target)=>{
+  try{return exec('ip',family,'route','get',target).match(/\bsrc\s+(\S+)/)?.[1]}catch{return ''}
+ }
+ const local=source('-4','1.1.1.1')
+ const v6=source('-6','2606:4700:4700::1111')
+ return {local:isIPv4(local)?local:'',ipv6:isIPv6(v6)&&/^[23]/.test(v6)?v6:''}
+}
+export const subnet6=slot=>'fddd:1194:1194:'+(0x1194+slot-8).toString(16)+'::/64'
+function legacyConfig(x){
+ return config({...x,local:'',ipv6:''})
+  .replace(/^proto .+$/m,'proto '+(x.proto==='tcp'?'tcp4-server':'udp4'))
+  .replace('verb 3\n','').replace('explicit-exit-notify\n','')
+}
+export function managedConfig(body,x){
+ const legacy=legacyConfig(x)
+ if(body===legacy||body===legacy.replace('duplicate-cn\n',''))return true
+ const local=body.match(/^local (\S+)\n/)?.[1]||''
+ return (!local||isIPv4(local))&&body===config({...x,local,ipv6:body.includes('\nserver-ipv6 ')})
+}
+export function config({slot,proto,port,local,ipv6,dns="1.1.1.1,1.0.0.1"}){
+return (local?'local '+local+'\n':'')+`port ${port}
+proto ${proto}
 dev hades${slot}
 dev-type tun
 duplicate-cn
@@ -31,7 +51,7 @@ auth SHA512
 tls-crypt tc.key
 topology subnet
 server 10.${slot}.0.0 255.255.255.0
-push "redirect-gateway def1 bypass-dhcp"
+${ipv6?'server-ipv6 '+subnet6(slot)+'\n':''}push "redirect-gateway def1 ${ipv6?'ipv6 ':''}bypass-dhcp"
 ${dns.replace(/^vps:/,'').split(',').map(ip=>'push "dhcp-option DNS '+ip+'"').join('\n')}
 push "block-outside-dns"
 keepalive 10 120
@@ -39,8 +59,9 @@ user nobody
 group nogroup
 persist-key
 persist-tun
+verb 3
 crl-verify crl.pem
-management /run/hades/control${slot} unix
+${proto==='udp'?'explicit-exit-notify\n':''}management /run/hades/control${slot} unix
 management-client-user root
 script-security 2
 client-connect "/opt/hades/hook up ${slot}"
@@ -56,7 +77,7 @@ export function available(slot,proto,port){
 export function service(x,op){
  const unit='openvpn-server@hades'+x.slot
  const path='/etc/openvpn/server/hades'+x.slot+'.conf'
- const firewall=action=>run('/opt/hades/firewall',action,String(x.slot),x.proto,String(x.port))
+ const firewall=action=>run('/opt/hades/firewall',action,String(x.slot),x.proto,String(x.port),x.local||'',x.ipv6||'',subnet6(x.slot))
  if(op==='start'){
   const drop='/etc/systemd/system/'+unit+'.service.d'
   if(!fs.existsSync(drop+'/hades.conf')){
@@ -67,11 +88,11 @@ export function service(x,op){
   const body=config(x)
   if(fs.existsSync(path)){
     const old=fs.readFileSync(path,'utf8')
-    if(old!==body&&old!==body.replace('duplicate-cn\n',''))throw Error('Configuration conflict')
+    if(!managedConfig(old,x))throw Error('Configuration conflict')
   }
   fs.writeFileSync(path,body,{mode:0o600})
   run('systemctl','start',unit)
-  try{firewall('up')}catch(e){run('systemctl','stop',unit);throw e}
+  try{firewall('up')}catch(e){run('systemctl','stop',unit);try{firewall('down')}catch{};throw e}
  }else{
   run('systemctl','stop',unit)
   firewall('down')
@@ -82,7 +103,7 @@ export function service(x,op){
 export function rebind(old,next,commit,io=fs,apply=service,exec=run){
  const path='/etc/openvpn/server/hades'+old.slot+'.conf'
  const previous=io.existsSync(path)?io.readFileSync(path,'utf8'):null
- if(previous!==null&&previous!==config(old)&&previous!==config(old).replace('duplicate-cn\n',''))throw Error('Configuration conflict')
+ if(previous!==null&&!managedConfig(previous,old))throw Error('Configuration conflict')
  if((old.port!==next.port||old.proto!==next.proto)&&exec('ss','-Hln'+next.proto[0],'sport = :'+next.port).trim())throw Error('Port busy')
  let starting=false
  try{

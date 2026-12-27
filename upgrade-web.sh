@@ -52,12 +52,21 @@ restore() {
 for f in /etc/openvpn/server/hades*.conf; do
   if [[ -f $f ]]; then cp -p "$f" "$backup/"; fi
 done
+# Check the listeners that were running before the upgrade.
+mapfile -t active_units < <(systemctl list-units 'openvpn-server@hades*.service' --state=active --no-legend --plain --no-pager | awk '$1 ~ /^openvpn-server@hades[0-9]+\.service$/ {print $1}')
+check_listeners(){
+  local unit
+  for unit in "${active_units[@]}"; do
+    systemctl is-active --quiet "$unit" || { echo "Failed to restart $unit" >&2; return 1; }
+  done
+}
 trap restore ERR
 install -m 644 settings.mjs runtime.sh index.html vpn.jpg instances.mjs subscriptions.mjs panel.mjs "$app/"
 install -m 755 firewall check-web "$app/"
 install -m 755 hades /usr/local/bin/hades
 systemctl restart hades
 "$app/check-web"
+check_listeners
 trap - ERR
 /usr/local/bin/hades access
 echo 'Panel settings: sudo hades panel'

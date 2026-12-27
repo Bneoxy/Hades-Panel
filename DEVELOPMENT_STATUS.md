@@ -1,4 +1,4 @@
-# 0.9.0-alpha · integration pending
+# 0.10.0-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -46,3 +46,5 @@ Domain certificate setup, renewal hook and admin-only source IP history implemen
 Single-entry domain menu with noninteractive Certbot and local HTTPS verification. Mocked menu tested. Public issuance still requires a VPS.
 
 IP admission locks and seven-day activity summaries tested in memory. Live OpenVPN disconnect and browser verification remain pending.
+
+Nyr alignment checked with generated configurations, migration tests and mocked firewall commands. Live OpenVPN, reboot, IPv6 routing and VPS upgrade remain unverified.

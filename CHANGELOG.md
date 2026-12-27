@@ -1,3 +1,7 @@
+# 0.10.0-alpha
+
+Nyr-style listener settings, conditional IPv6, source NAT, Gcore and default VPS DNS for new inbounds. Preserve existing DNS and multi-inbound policies.
+
 # 0.9.0-alpha
 
 Optional IPv4 lock per client, admin connection and IP rejection log, portable lock settings.

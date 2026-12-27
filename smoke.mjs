@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {main,reason} from './panel.mjs'
-import {config,rebind,vpsDns} from './instances.mjs'
+import {config,rebind,vpsDns,routes,managedConfig,subnet6} from './instances.mjs'
 const {admin,api,meter,one,recordStatus}=main(true)
 const call=(action,args={})=>api(admin,{action,...args})
 const a=call('save',{name:'Sam',gb:1,hours:10,exp:0})
@@ -11,7 +11,7 @@ const tcp={port:1194,proto:'tcp'}
 assert.equal(call('port',tcp).instances.length,2)
 assert.ok(call('port',tcp).error)
 assert.ok(call('port',{proto:'udp',port:8787}).error)
-assert.match(config({slot:9,...tcp}),/proto tcp4-server/)
+assert.match(config({slot:9,...tcp}),/proto tcp\n/)
 assert.match(config({slot:8,port:1194,proto:'udp'}),/control8 unix/)
 assert.equal(call('port',{...tcp,toggle:true}).instances[1].enabled,0)
 assert.equal(call('port',{...tcp,toggle:true}).instances[1].enabled,1)
@@ -217,3 +217,19 @@ assert.ok(clientSim.admit(client.id,8,'192.0.2.45:1122'))
 adminIps('delete',{id:client.id})
 assert.equal(adminIps('ipLog').entries.length,0)
 console.log('IP lock, rejection logs, authorization, restore, unlock and deletion passed')
+
+const detected=routes((_,family)=>family==='-4'?'default dev eth0 src 192.0.2.1':'default dev eth0 src 2001:db8::1')
+const dual={...old,...detected}
+const generated=config(dual)
+assert.match(generated,/^local 192\.0\.2\.1\nport 1194\nproto udp\n/)
+assert.match(generated,/server-ipv6 fddd:1194:1194:1194::\/64/)
+assert.notEqual(subnet6(8),subnet6(9))
+assert.match(generated,/redirect-gateway def1 ipv6 bypass-dhcp/)
+assert.match(generated,/verb 3\ncrl-verify crl.pem\nexplicit-exit-notify/)
+assert.doesNotMatch(config({...old,proto:'tcp'}),/explicit-exit-notify|server-ipv6/)
+const previousBody=config(old).replace('proto udp','proto udp4').replace('verb 3\n','').replace('explicit-exit-notify\n','')
+assert.ok(managedConfig(previousBody,dual))
+assert.ok(managedConfig(generated,old))
+assert.ok(!managedConfig(previousBody+'custom\n',dual))
+assert.match(html,/select id=dns><option value="vps">Default VPS DNS/)
+console.log('Nyr listener defaults, IPv6 subnets and legacy configuration checks passed')

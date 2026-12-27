@@ -60,7 +60,8 @@ echo 'net.ipv4.ip_forward=1' >/etc/sysctl.d/90-hades.conf
 sysctl -p /etc/sysctl.d/90-hades.conf
 cat >/etc/systemd/system/hades.service <<'EOF'
 [Unit]
-After=network.target
+Wants=network-online.target
+After=network-online.target
 [Service]
 WorkingDirectory=/opt/hades
 RuntimeDirectory=hades

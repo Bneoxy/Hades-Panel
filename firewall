@@ -3,11 +3,12 @@ set -eu
 action=$1
 net=10.$2.0.0/24
 dev=hades$2
+tool=iptables
 rule(){
  if [[ $action == up ]]; then
-   iptables -w 4 -t "$1" -C "$2" "${@:3}" 2>/dev/null || iptables -w 4 -t "$1" -I "$2" "${@:3}"
+   "$tool" -w 4 -t "$1" -C "$2" "${@:3}" 2>/dev/null || "$tool" -w 4 -t "$1" -I "$2" "${@:3}"
  else
-   iptables -w 4 -t "$1" -D "$2" "${@:3}" 2>/dev/null || true
+   "$tool" -w 4 -t "$1" -D "$2" "${@:3}" 2>/dev/null || true
  fi
 }
 wan=$(ip -4 route show default | awk '/dev/{print $5;exit}')
@@ -15,7 +16,31 @@ wan=$(ip -4 route show default | awk '/dev/{print $5;exit}')
 rule filter INPUT -p "$3" --dport "$4" -m comment --comment "$dev" -j ACCEPT
 rule filter FORWARD -i "$dev" -o "$wan" -s "$net" -j ACCEPT
 rule filter FORWARD -o "$dev" -i "$wan" -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
-rule nat POSTROUTING -s "$net" -o "$wan" -j MASQUERADE
+if [[ -n ${5:-} ]]; then
+  rule nat POSTROUTING -s "$net" ! -d "$net" -o "$wan" -j SNAT --to-source "$5"
+  # Clean up only the old rule for this Hades subnet after SNAT is installed.
+  iptables -w 4 -t nat -D POSTROUTING -s "$net" -o "$wan" -j MASQUERADE 2>/dev/null || true
+else
+  rule nat POSTROUTING -s "$net" -o "$wan" -j MASQUERADE
+fi
+if [[ -n ${6:-} ]]; then
+  net6=$7
+  wan6=$(ip -6 route get 2606:4700:4700::1111 | awk '{for(i=1;i<NF;i++)if($i=="dev"){print $(i+1);exit}}')
+  [[ -n $wan6 ]]
+  if [[ $action == up ]]; then
+    # Keep router-advertised default routes when enabling forwarding.
+    if [[ $(sysctl -n "net.ipv6.conf.$wan6.accept_ra") == 1 ]]; then
+      sysctl -qw "net.ipv6.conf.$wan6.accept_ra=2"
+    fi
+    sysctl -qw net.ipv6.conf.all.forwarding=1
+  fi
+  tool=ip6tables
+  rule filter INPUT -i "$dev" -j DROP
+  rule nat POSTROUTING -s "$net6" ! -d "$net6" -o "$wan6" -j SNAT --to-source "$6"
+  rule filter FORWARD -i "$dev" -o "$wan6" -s "$net6" -j ACCEPT
+  rule filter FORWARD -o "$dev" -i "$wan6" -d "$net6" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+  tool=iptables
+fi
 rule filter INPUT -i "$dev" -j DROP
 # Keep the old blanket drop in place until the replacement is ready.
 chain="HADES_LOCAL_$2"
