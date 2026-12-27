@@ -9,3 +9,5 @@ Production login uses POST /api with Authorization: login and action login, user
 Subscription fragments become sub: tokens in Authorization. Only list and profile are allowed. Admin link, rotateLink and replaceProfile actions use a customer id. exportSubs and importSub support portable migration. Browser encryption happens locally. Metrics are returned only to administrators.
 
 Use port with tunnel on creation. Edit with editDomain=true, slot, proto, port and tunnel. Empty tunnel clears the override. Customer save accepts maxConnections from 0 to 65535.
+
+Client save accepts inbounds as a nonempty array of unique protocol:port strings such as tcp:1194. The v2 exportSubs response contains version, inbounds and records. Restore listeners first, then call importSub for each record. Missing assignments in legacy archives use destination listeners.

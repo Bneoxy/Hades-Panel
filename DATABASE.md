@@ -5,3 +5,5 @@ Production /var/lib/hades/db. Demo demo-data/db. WAL enabled. users stores the c
 The additive links table contains customer ID, a unique random download token, and an optional custom profile. Deletion removes the link. Portable import creates new IDs and retains tokens.
 
 inbound_domains maps a listener slot to its hostname. The legacy tunnel_hosts table is retained for rollback only. users.maxConnections is included in portable backups. Each usage snapshot is keyed by customer, slot and peer address.
+
+users.inboundKeys stores JSON protocol:port assignments. Null retains legacy all-inbounds access. Portable backups resolve the selection to explicit endpoints, independent of server slot numbers.

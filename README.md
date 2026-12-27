@@ -1,4 +1,4 @@
-# Hades Panel · 0.5.0-alpha
+# Hades Panel · 0.6.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -38,7 +38,7 @@ Read INSTALLATION.md and SECURITY.md before any Linux trial. See DEVELOPMENT_STA
 
 ## Inbounds
 
-Use Inbounds to add TCP or UDP listeners, start or stop them, and remove secondary listeners. Select an enabled inbound in Customers before downloading a profile. Customer connection badges refresh every five seconds. Unknown means the listener has no recent monitoring data.
+Use Inbounds to add TCP or UDP listeners, start or stop them, and remove secondary listeners. In Clients, choose one or more Allowed inbounds when creating or editing a client. Use the download selector in that client row for an enabled assigned profile. Older accounts keep access to all inbounds until assigned. Reassign clients before deleting their inbound. Customer connection badges refresh every five seconds. Unknown means the listener has no recent monitoring data.
 
 ## Customer subscriptions
 
@@ -46,10 +46,10 @@ Change the factory administrator password before you share any links. Anyone wit
 
 1. Open the panel at the public address you intend to keep. Under Customers choose Subscription link, then Copy link. The URL uses the current browser origin and a private fragment.
 2. The recipient opens the page in a browser and downloads the latest enabled profile. No panel account is needed. A custom file replaces managed choices on that subscription page only. Choose Use Hades profiles to revert.
-3. To move, use Subscription backup to export an encrypted .hades archive. Import on a new installation, verify the managed profiles and replace any custom files. Matching links or customer keys are skipped. The new server generates fresh managed certificates and uses its own endpoint. Repoint the original domain to the destination and preserve its HTTPS port. Test an existing URL before retiring the old server. An IP-only URL cannot follow an address change.
+3. To move, use Clients > Backup & restore to export an encrypted .hades archive. Import on a new installation, verify the managed profiles and replace any custom files. Matching links or customer keys are skipped. The new server generates fresh managed certificates and uses its own endpoint. Repoint the original domain to the destination and preserve its HTTPS port. Test an existing URL before retiring the old server. An IP-only URL cannot follow an address change.
 4. Customers download and re-import updated files manually. Previously downloaded files are independent of the link. Rotate link invalidates the URL only. Revoke old certificates on the original VPN as needed.
 
-The portable backup includes plan limits, usage counters, disabled status, login hashes and link tokens. It excludes custom uploads, private keys, administrator settings, inbounds and history. It is separate from the full terminal backup. Save the passphrase separately. Imported accounts use managed profiles until replaced. Retry interrupted imports using the same backup.
+The portable backup includes plan limits, usage counters, disabled status, login hashes, link tokens, listener protocols, ports, running states, tunneled domains and assignments. It excludes custom uploads, private keys, administrator settings and daily history. It is separate from the full terminal backup. Save the passphrase separately. Imported accounts use managed profiles until replaced. Retry interrupted imports using the same backup.
 
 ## Dashboard, clients and tunneled domains
 
@@ -58,3 +58,5 @@ Use /dashboard for server health and /clients for customer administration. Share
 Open Inbounds and choose Add inbound or Edit. Enter a bare hostname such as vpn.example.com under Tunneled domain. Clear it to use the original VPN address. Each listener uses its own hostname for future managed downloads by every client. Custom uploads and subscription URLs are unchanged. Configure DNS and tunneling separately. The previous global default migrates to existing inbounds once. Previous per-customer overrides no longer apply.
 
 In Clients, choose Add or Edit to set Max simultaneous connections. New clients and older accounts without a limit start at 1. Set 0 for unlimited, subject to server capacity. All active TCP and UDP sessions for that client count together. Lowering a limit blocks new sessions until the count drops below it. Use Disconnect to end existing sessions immediately. These settings apply to managed VPN connections only.
+
+Import restores inbounds before generating managed profiles. Matching protocol and port pairs reuse the destination listener and apply the archived enabled state. Uncheck Restore tunneled domains to use the destination VPN address instead. Other destination listeners remain unchanged. Review ports and firewall rules, especially before restoring to an occupied host. The operation is incremental. Resolve conflicts and retry if interrupted. Older client-only archives use the current server inbounds.

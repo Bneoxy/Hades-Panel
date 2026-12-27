@@ -44,11 +44,18 @@ body{background:radial-gradient(ellipse at 75% 0,#23101a,transparent 42%),#0b0b1
 header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1px solid #6a2934;border-radius:13px;background:#09090b url(/vpn.jpg) 91% center/300% auto no-repeat;box-shadow:0 0 20px #c333442b}
 #share .picture{height:132px;margin-bottom:16px;display:flex;align-items:center;padding:20px;letter-spacing:2px;color:#ff8795;font-weight:700;font-size:12px}
 #routes td{white-space:nowrap}#routes .domain{white-space:normal;overflow-wrap:anywhere;max-width:210px}
+#assignments{border:1px solid #39393f;border-radius:10px;padding:12px;margin:0 0 16px;max-height:180px;overflow:auto}
+#assignments legend{padding:0 6px;font-weight:600}
+#choices label,.check{display:flex;align-items:center;gap:10px;color:#e5e5ea;padding:7px;overflow-wrap:anywhere}
+#choices input,.check input{width:16px;height:16px;accent-color:#e93643;margin:0;flex-shrink:0}
+#edit,#migrate{max-height:90vh;overflow-y:auto}
+#choices label:has(input:checked){background:#392027;border-radius:7px}
+#progressText{white-space:pre-line}
 </style>
 <header><b class=logo role=img aria-label="Hades shield"></b><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Logout</button></header>
 <main><section id=portal hidden></section>
 <dialog id=share><div class=picture>SUBSCRIPTION</div><h2 id=shareTitle>Subscription</h2><label>Private download link<input id=url readonly></label><button class=primary id=copyLink>Copy link</button><button id=renewLink>Rotate link</button><p id=notice></p><small>Anyone with this link can download this customer's profile. Keep the same domain and port when migrating servers.</small><hr><h3 id=profileSource></h3><label>Replace with a trusted, self-contained .ovpn file<input type=file accept=".ovpn" id=uploadProfile></label><small>Only the subscription download changes. External VPNs manage their own traffic limits. Existing downloads remain usable until revoked on that server.</small><p><button id=managed>Use Hades profiles</button><button id=doneLink>Done</button></p></dialog>
-<dialog id=migrate><h2>Subscription backup</h2><p>Transfers customer plans, counters, login key hashes and subscription links to a new Hades panel. Imported customers receive fresh profiles from the destination server.</p><small>Custom uploads, VPN private keys, traffic history and inbound settings are excluded. Existing customers with matching links or keys are skipped. Keep your original panel domain and port.</small><p></p><label>Backup passphrase (12+ characters)<input type=password id=phrase autocomplete=off></label><button id=exportSubs class=primary>Export encrypted backup</button><hr><label>Import .hades backup<input type=file id=archive accept=".hades"></label><button id=importSubs>Import customers</button><button id=closeTransfer>Close</button><p role=status id=progressText></p></dialog><section id=login><div class=picture role=img aria-label="Hades VPN shield"></div><h1 id=loginHeading>Hades Panel</h1><form id=auth><label id=userField>Admin username (blank for access key)<input id=username autocomplete=username></label><label><span id=keyLabel>Password or customer key</span><input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form><a id=loginRoute href="/client">Client login</a></section>
+<dialog id=migrate><h2>Clients &amp; inbounds</h2><p>One encrypted file contains clients, usage, limits, subscription tokens, login key hashes, inbounds and assignments. Import creates new VPN certificates on this server.</p><small>Custom files, private keys, admin settings and daily history are excluded. Existing customers with matching links or keys are skipped. Keep your original panel domain and port.</small><p></p><label>Backup passphrase (12+ characters)<input type=password id=phrase autocomplete=off></label><button id=exportSubs class=primary>Export encrypted backup</button><hr><label>Import .hades backup<input type=file id=archive accept=".hades"></label><label class=check><input type=checkbox id=keepDomains checked>Restore tunneled domains</label><small>Uncheck to use this server’s VPN address for every restored inbound.</small><button id=importSubs>Restore backup</button><button id=closeTransfer>Close</button><p role=status id=progressText></p></dialog><section id=login><div class=picture role=img aria-label="Hades VPN shield"></div><h1 id=loginHeading>Hades Panel</h1><form id=auth><label id=userField>Admin username (blank for access key)<input id=username autocomplete=username></label><label><span id=keyLabel>Password or customer key</span><input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form><a id=loginRoute href="/client">Client login</a></section>
 <div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Inbounds</button><button>Traffic</button><button>Activity log</button><button>Dashboard</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><section id=hero hidden><small>HADES VPN</small><h2>Server overview</h2><p id=healthSummary></p><div><button id=openClients class=primary>Manage clients</button> <button id=openInbounds>Inbounds</button></div></section><div id=meters hidden></div><div class=row id=stats></div>
 <section id=profiles><div class=row><h2>Connection profiles</h2><select id=ports aria-label="Profile inbound"></select></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
 <section id=inbounds hidden><div class=row><h2>OpenVPN listeners</h2><button class=primary id=plus>+ Add inbound</button></div><small>Allow each protocol and port in your VPS firewall. All inbounds share customer limits.</small><div id=routes></div></section>
@@ -58,8 +65,8 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <label>Tunneled domain (optional)<input id=tunnel maxlength=253 placeholder="vpn.example.com" autocomplete=off></label><small>Use a hostname without a port. Leave blank for the original VPN address. Applies to every client downloading this inbound.</small>
 <p id=inboundError class=warn role=alert></p>
 <button type=button id=cancelInbound>Cancel</button><button id=submitInbound class=primary>Add inbound</button></form></dialog>
-<button id=transfer hidden>Subscription backup</button><section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
-<dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><label>Total data in GB · 0 for unlimited<input type=number min=0 step=0.001 required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=0.01 required id=hours></label><label>Max simultaneous connections (0 = unlimited)<input type=number min=0 max=65535 step=1 required id=maxConnections></label><label>Expires at your local time · optional<input type=datetime-local id=exp></label><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
+<button id=transfer hidden>Backup &amp; restore</button><section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
+<dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><fieldset id=assignments><legend>Allowed inbounds</legend><small>Choose one or more. Connections share this client's usage and session limits.</small><div id=choices></div></fieldset><label>Total data in GB · 0 for unlimited<input type=number min=0 step=0.001 required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=0.01 required id=hours></label><label>Max simultaneous connections (0 = unlimited)<input type=number min=0 max=65535 step=1 required id=maxConnections></label><label>Expires at your local time · optional<input type=datetime-local id=exp></label><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
 <dialog id=issued><h2>Customer access key</h2><p>Share privately. This key is shown once and allows VPN profile downloads.</p><code id=secret></code><p><button id=closeKey>Done</button></p></dialog>
 <script>
 const $=id=>document.getElementById(id),esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),size=n=>(n/1e9).toFixed(3)+' GB'
@@ -113,7 +120,7 @@ function render(){
  if(!root&&view===1)view=0
  $('tabs').children[1].hidden=!root
  $('inbounds').hidden=view!==1
- $('profiles').hidden=view!==0
+ $('profiles').hidden=root||view!==0
  $('add').hidden=!root||view!==0
  $('stats').hidden=root?!dashboard:view!==0
  if(view===1){
@@ -146,11 +153,18 @@ function render(){
  const sum=k=>size(users.reduce((a,x)=>a+x[k],0))
  $('stats').innerHTML=[[root?'Customers':'Connection',root?users.length:data.users[0].status],['Online',users.filter(x=>x.status==='Online').length],['Uploaded',sum('up')],['Downloaded',sum('down')]].map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('')
  $('list').innerHTML=users.length?'<table><thead><tr><th>Customer</th><th>Connection</th><th>Data used / plan</th><th>Hours / expiry</th><th>Actions</th></tr></thead><tbody>'+users.map(u=>{
+ const picks=enabled.filter(x=>u.inbounds.includes(inboundKey(x)))
+ const download=root?'<select data-download="'+u.id+'" aria-label="Download client profile"><option value="">Download .ovpn</option>'+picks.map(x=>'<option value="'+x.slot+'">'+inboundLabel(x)+'</option>').join('')+'</select>':'<button data-id="'+u.id+'" data-action="profile">Download .ovpn</button>'
  const btn=(a,t)=>'<button data-id="'+u.id+'" data-action="'+a+'">'+t+'</button>'
- return '<tr><td><strong>'+esc(u.name)+'</strong><small class=warn>'+u.limit+'</small></td><td><span class="badge '+u.status+'">'+u.status+'</span><small>'+u.connected+' / '+(u.maxConnections||'Unlimited')+' connections</small><small>'+u.connections.join(', ')+'</small></td><td>'+size(u.up+u.down)+' / '+(u.cap?size(u.cap):'∞')+(u.cap?'<progress max="'+u.cap+'" value="'+(u.up+u.down)+'"></progress>':'')+'<small>↑ '+size(u.up)+' ↓ '+size(u.down)+'</small></td><td>'+(u.seconds/3600).toFixed(2)+' / '+(u.hours||'∞')+' h<small>'+(u.exp?new Date(u.exp*1000).toLocaleString():'No expiry')+'</small></td><td>'+(!u.limit&&!demo&&enabled.length?btn('profile','Download .ovpn'):'')+(root?btn('link','Subscription link')+btn('edit','Edit')+'<select aria-label="Manage customer" data-id="'+u.id+'"><option value="">More actions</option><option value="renew">Renew</option><option value="topup">Add GB</option><option value="toggle">'+(u.disabled?'Enable':'Disable')+'</option><option value="rotate">New key</option><option value="reset">Reset usage</option><option value="kick">Disconnect</option><option value="delete">Delete</option></select>':btn('kick','Disconnect'))+'</td></tr>'
+ return '<tr><td><strong>'+esc(u.name)+'</strong><small>'+u.inbounds.map(x=>esc(x.toUpperCase())).join(', ')+'</small><small class=warn>'+u.limit+'</small></td><td><span class="badge '+u.status+'">'+u.status+'</span><small>'+u.connected+' / '+(u.maxConnections||'Unlimited')+' connections</small><small>'+u.connections.join(', ')+'</small></td><td>'+size(u.up+u.down)+' / '+(u.cap?size(u.cap):'∞')+(u.cap?'<progress max="'+u.cap+'" value="'+(u.up+u.down)+'"></progress>':'')+'<small>↑ '+size(u.up)+' ↓ '+size(u.down)+'</small></td><td>'+(u.seconds/3600).toFixed(2)+' / '+(u.hours||'∞')+' h<small>'+(u.exp?new Date(u.exp*1000).toLocaleString():'No expiry')+'</small></td><td>'+(!u.limit&&!demo&&picks.length?download:'')+(root?btn('link','Subscription link')+btn('edit','Edit')+'<select aria-label="Manage customer" data-id="'+u.id+'"><option value="">More actions</option><option value="renew">Renew</option><option value="topup">Add GB</option><option value="toggle">'+(u.disabled?'Enable':'Disable')+'</option><option value="rotate">New key</option><option value="reset">Reset usage</option><option value="kick">Disconnect</option><option value="delete">Delete</option></select>':btn('kick','Disconnect'))+'</td></tr>'
  }).join('')+'</tbody></table>':'No customers in this view.'
 }
+function inboundKey(x){return x.proto+':'+x.port}
+function inboundLabel(x){return x.proto.toUpperCase()+' / '+x.port}
 function edit(u={}){
+ const first=data.instances.find(x=>x.enabled)||data.instances[0]
+ const selected=u.inbounds||[inboundKey(first)]
+ $('choices').innerHTML=data.instances.map(x=>'<label><input type=checkbox value="'+inboundKey(x)+'" '+(selected.includes(inboundKey(x))?'checked':'')+'>'+inboundLabel(x)+(x.tunnel?' &middot; '+esc(x.tunnel):'')+(x.enabled?'':' (stopped)')+'</label>').join('')
  $('maxConnections').value=u.maxConnections??1
  editing=u.id||'';$('customer').value=u.name||'';$('gb').value=(u.cap||0)/1e9;$('hours').value=u.hours||0
  const date=new Date(u.exp*1000)
@@ -161,7 +175,7 @@ $('add').onclick=()=>edit()
 $('cancel').onclick=()=>$('edit').close()
 $('closeKey').onclick=()=>$('issued').close()
 $('issued').onclose=()=>$('secret').textContent=''
-$('plan').onsubmit=async e=>{e.preventDefault();if(await api('save',{id:editing,name:$('customer').value,maxConnections:+$('maxConnections').value,gb:+$('gb').value,hours:+$('hours').value,exp:$('exp').value?+new Date($('exp').value)/1000:0}))$('edit').close()}
+$('plan').onsubmit=async e=>{e.preventDefault();const inbounds=[...$('choices').querySelectorAll('input:checked')].map(x=>x.value);if(!inbounds.length)return alert('Choose at least one inbound.');if(await api('save',{id:editing,inbounds,name:$('customer').value,maxConnections:+$('maxConnections').value,gb:+$('gb').value,hours:+$('hours').value,exp:$('exp').value?+new Date($('exp').value)/1000:0}))$('edit').close()}
 function endpoint(){return data.instances.find(x=>x.slot===+$('ports').value)}
 const pages=['/clients','/inbounds','/traffic','/activity','/dashboard']
 function route(){
@@ -217,6 +231,12 @@ $('list').onclick=e=>{const {id,action}=e.target.dataset;if(action)customerActio
 $('list').onchange=e=>{
  const x=e.target
  if(x.tagName!=='SELECT'||!x.value)return
+ if(x.dataset.download){
+  const inbound=data.instances.find(i=>i.slot===Number(x.value))
+  x.selectedIndex=0
+  if(inbound)api('profile',{id:x.dataset.download,proto:inbound.proto,port:inbound.port})
+  return
+ }
  const action=x.value,label=x.selectedOptions[0].textContent
  x.selectedIndex=0
  customerAction(x.dataset.id,action,label)
@@ -301,6 +321,39 @@ async function cryptBackup(pass,bytes,decrypt=false){
  if(decrypt)return crypto.subtle.decrypt({name:'AES-GCM',iv},k,bytes.slice(35))
  return new Blob([header,salt,iv,await crypto.subtle.encrypt({name:'AES-GCM',iv},k,bytes)])
 }
+function readBackup(value){
+ if(Array.isArray(value))return {records:value,inbounds:[],legacy:true}
+ if(value?.version!==2||!Array.isArray(value.records)||!Array.isArray(value.inbounds)||!value.inbounds.length||value.inbounds.length>201)throw Error('Unsupported backup format.')
+ const keys=new Set()
+ for(const x of value.inbounds){
+   const code=inboundKey(x)
+   if(!['tcp','udp'].includes(x.proto)||!Number.isInteger(x.port)||x.port<1||x.port>65535||
+     ![0,1].includes(x.enabled)||typeof x.tunnel!=='string'||keys.has(code))throw Error('Invalid inbound in backup.')
+   keys.add(code)
+ }
+ for(const r of value.records){
+   if(!Array.isArray(r.inbounds)||!r.inbounds.length||r.inbounds.some(k=>!keys.has(k)))throw Error('Backup has a missing inbound assignment.')
+ }
+ return value
+}
+async function restoreInbounds(items,existing,keepDomains,send,report){
+ let count=0
+ for(const x of items){
+   const {proto,port,enabled}=x
+   const tunnel=keepDomains?x.tunnel:''
+   const current=existing.find(y=>inboundKey(y)===inboundKey(x))
+   report('Restoring '+proto.toUpperCase()+' / '+port+' ('+(count+1)+' of '+items.length+')')
+   try{
+     if(!current)await send('port',{proto,port,tunnel,enabled})
+     else{
+       if(current.tunnel!==tunnel)await send('port',{proto,port,slot:current.slot,editDomain:true,tunnel})
+       if(current.enabled!==enabled)await send('port',{proto,port,toggle:true})
+     }
+   }catch(error){throw Error(proto.toUpperCase()+' / '+port+': '+error.message+' Resolve the conflict and retry.')}
+   count++
+ }
+ return count
+}
 async function transfer(importing){
  if(transferring)return
  transferring=true
@@ -310,22 +363,27 @@ async function transfer(importing){
  try{
  if(!importing){
  msg.textContent='Encrypting...'
- const {records}=await request('exportSubs')
- const blob=await cryptBackup(pass,new TextEncoder().encode(JSON.stringify(records)))
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='subscriptions-'+new Date().toISOString().slice(0,10)+'.hades';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
- msg.textContent='Exported '+records.length+' subscriptions. Store the passphrase separately.'
+ const backup=await request('exportSubs')
+ const {records}=backup
+ const blob=await cryptBackup(pass,new TextEncoder().encode(JSON.stringify(backup)))
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='hades-migration-'+new Date().toISOString().slice(0,10)+'.hades';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ msg.textContent='Exported '+records.length+' clients and '+backup.inbounds.length+' inbounds. Store the passphrase separately.'
  }else{
  const file=$('archive').files[0]
  if(!file||file.size>32*1024*1024)throw Error('Select a .hades file under 32 MiB.')
- const records=JSON.parse(new TextDecoder().decode(await cryptBackup(pass,new Uint8Array(await file.arrayBuffer()),true)))
- if(!Array.isArray(records))throw Error('Invalid archive')
- if(!confirm('Import '+records.length+' customers? '+records.filter(x=>x.external).length+' custom profiles will use managed profiles instead.'))return
+ const {records,inbounds,legacy}=readBackup(JSON.parse(new TextDecoder().decode(await cryptBackup(pass,new Uint8Array(await file.arrayBuffer()),true))))
+ const keep=$('keepDomains').checked
+ const existing=(await request('list')).instances
+ const overlaps=inbounds.filter(x=>existing.some(y=>inboundKey(x)===inboundKey(y))).length
+ const plan=legacy?'Older backup: customers will use all current inbounds.':inbounds.length+' inbounds. '+overlaps+' matching listeners will use the saved running state and '+(keep?'saved domains':'this server address')+'. This can disconnect clients.'
+ if(!confirm('Import '+records.length+' clients and '+plan+' '+records.filter(x=>x.external).length+' custom profiles will use managed profiles instead.'))return
+ await restoreInbounds(inbounds,existing,keep,request,text=>msg.textContent=text)
  for(const record of records){
  msg.textContent='Importing '+(added+skipped+1)+' / '+records.length
  const result=await request('importSub',{record})
  if(result.restored)added++;else skipped++
  }
- msg.textContent=added+' imported, '+skipped+' duplicates skipped.'
+ msg.textContent=inbounds.length+' inbounds restored. '+added+' clients imported, '+skipped+' duplicates skipped.'
  }
  }catch(err){msg.textContent=(importing?added+' imported. ':'')+(err.name==='OperationError'?'Incorrect passphrase or damaged archive.':err.message)}
  finally{transferring=false;$('closeTransfer').disabled=$('exportSubs').disabled=$('importSubs').disabled=false;if(importing)api()}

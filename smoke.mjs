@@ -113,3 +113,17 @@ assert.match(config({slot:9,...tcp}),/duplicate-cn/)
 assert.match(ids.get('routes').innerHTML,/Tunneled domain/)
 assert.doesNotMatch(html,/Subscription settings|id=hostSettings/)
 console.log('Same-inbound and cross-inbound admission limits and independent counters passed')
+
+const scoped=adminCall('save',{...plan,name:'Scoped',inbounds:['tcp:443','udp:1194']})
+const scopedId=scoped.users.find(x=>x.name==='Scoped').id
+assert.ok(sim.admit(scopedId,8,'192.0.2.3:4321'))
+assert.ok(sim.admit(scopedId,9,'192.0.2.3:4321'))
+assert.equal(sim.api(scoped.issued,{action:'save',id:scopedId,inbounds:['tcp:443']}).error,'Forbidden')
+adminCall('save',{...plan,id:scopedId,name:'Scoped',inbounds:['tcp:443']})
+assert.ok(!sim.admit(scopedId,8,'192.0.2.3:4321'))
+ids.get('edit').showModal=()=>{}
+context.result=adminCall('list')
+vm.runInContext("data=result;edit(data.users.find(x=>x.name==='Scoped'))",context)
+assert.match(ids.get('choices').innerHTML,/tcp:443" checked/)
+assert.doesNotMatch(ids.get('choices').innerHTML,/udp:1194" checked/)
+console.log('Client create, selection, editing and access checks passed')

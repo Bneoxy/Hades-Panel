@@ -55,7 +55,21 @@ assert.ok(sub('profile').error)
 admin(src,'toggle',{id})
 src.meter(id,'a',12,34,2)
 admin(src,'save',{id,name:'Alex',gb:3,hours:7,exp:0,maxConnections:3})
-const {records}=admin(src,'exportSubs')
+const plan={id,name:'Alex',gb:3,hours:7,exp:0,maxConnections:3}
+assert.ok(admin(src,'save',{...plan,inbounds:[]}).error)
+assert.ok(admin(src,'save',{...plan,inbounds:['tcp:1111']}).error)
+assert.ok(!admin(src,'save',{...plan,inbounds:['tcp:1194']}).error)
+assert.ok(!src.admit(id,8,'192.0.2.2:1111'))
+assert.ok(src.admit(id,9,'192.0.2.2:1111'))
+assert.equal(src.api(a.issued,{action:'list'}).instances.length,1)
+assert.ok(admin(src,'port',{proto:'tcp',port:1194,remove:true}).error)
+admin(src,'port',{proto:'udp',port:7001,enabled:0,tunnel:'stopped.example.org'})
+const backup=admin(src,'exportSubs')
+const {records}=backup
+assert.equal(backup.inbounds.length,3)
+assert.equal(backup.version,2)
+assert.ok(admin(dst,'importSub',{record:records[0]}).error)
+assert.equal(admin(dst,'list').users.length,0)
 assert.ok(!JSON.stringify(records).includes('vpn.example.org'))
 const html=fs.readFileSync('index.html','utf8')
 const script=html.split('<script>')[1].split('</script>')[0]
@@ -63,19 +77,43 @@ const ids=new Map([...html.matchAll(/ id=([a-zA-Z]+)/g)].map(([,id])=>[id,{value
 const context=vm.createContext({document:{getElementById:id=>ids.get(id)},setInterval(){},Blob,crypto,TextEncoder,TextDecoder,Uint8Array})
 vm.runInContext(script,context)
 const encrypt=context.cryptBackup
-const encoded=new TextEncoder().encode(JSON.stringify(records))
+const encoded=new TextEncoder().encode(JSON.stringify(backup))
 const blob=await encrypt('demo-test-password',encoded)
 const bytes=new Uint8Array(await blob.arrayBuffer())
 const plain=await encrypt('demo-test-password',bytes,true)
 await assert.rejects(encrypt('incorrect-password',bytes,true))
 bytes[bytes.length-1]^=1
 await assert.rejects(encrypt('demo-test-password',bytes,true))
-for(const record of JSON.parse(new TextDecoder().decode(plain))){
+const payload=context.readBackup(JSON.parse(new TextDecoder().decode(plain)))
+assert.throws(()=>context.readBackup({...payload,inbounds:payload.inbounds.slice(0,1)}))
+assert.equal(context.readBackup(records).legacy,true)
+const send=(action,p)=>{
+ const res=admin(dst,action,p)
+ if(res.error)throw Error(res.error)
+ return res
+}
+send('port',{proto:'tcp',port:2222})
+const restore=keep=>context.restoreInbounds(payload.inbounds,send('list').instances,keep,send,()=>{})
+await restore(true)
+const listeners=send('list').instances
+assert.equal(listeners.length,4)
+assert.equal(listeners.find(x=>x.slot===10).tunnel,'tcp.example.org')
+assert.equal(listeners.find(x=>x.port===7001).enabled,0)
+await restore(false)
+assert.ok(send('list').instances.every(x=>!x.tunnel))
+assert.equal(send('list').instances.length,4)
+for(const record of payload.records){
  assert.ok(admin(dst,'importSub',{record}).restored)
  assert.ok(admin(dst,'importSub',{record}).skipped)
 }
 const imported=dst.api('sub:'+link,{action:'list'})
 assert.equal(dst.api(a.issued,{action:'list'}).users[0].maxConnections,3)
+assert.deepEqual(imported.options,[{proto:'tcp',port:1194}])
+const migrated=dst.api(a.issued,{action:'list'}).users[0]
+assert.deepEqual(migrated.inbounds,['tcp:1194'])
+assert.equal(dst.admit(migrated.id,9,'192.0.2.2:2222'),false)
+assert.equal(dst.admit(migrated.id,10,'192.0.2.2:2222'),true)
+assert.equal(dst.admit(migrated.id,8,'192.0.2.2:2222'),false)
 assert.equal(imported.used,46)
 assert.equal(imported.name,'Alex')
 assert.ok(!imported.external)
@@ -95,7 +133,7 @@ assert.match(context.meters(m),/60%/)
 context.portal({...imported,demo:false})
 assert.match(ids.get('portal').innerHTML,/Download .ovpn/)
 assert.doesNotMatch(ids.get('portal').innerHTML,/New customer/)
-console.log('Link isolation, replacement, rotation, encrypted migration, deduplication, CPU and RAM passed')
+console.log('Inbound recreation, remapping, admission, link isolation, replacement, rotation, encrypted migration, deduplication, CPU and RAM passed')
 
 const legacy=new DatabaseSync(':memory:')
 legacy.exec("CREATE TABLE instances(slot INTEGER PRIMARY KEY);INSERT INTO instances VALUES(8),(9);CREATE TABLE tunnel_hosts(owner TEXT,host TEXT);INSERT INTO tunnel_hosts VALUES('*','old.example.org'),('alice','alice.example.org')")

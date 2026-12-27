@@ -1,3 +1,7 @@
+# 0.6.0-alpha
+
+Client inbound assignments, access checks, encrypted inbound and client export, destination recreation and endpoint mapping.
+
 # 0.5.0-alpha
 
 Inbound-specific domains, shield branding, subscription artwork and per-client simultaneous connection limits.
