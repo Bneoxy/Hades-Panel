@@ -6,3 +6,6 @@ Before release test fresh install and reboot on every supported OS. Check servic
 
 
 Run bash bootstrap-test.sh for offline project extraction and runtime checksum tests. This uses synthetic archives and a mock curl, without invoking privileged setup.
+
+
+Run bash menu-test.sh for the terminal menu fixtures.

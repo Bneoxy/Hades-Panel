@@ -11,3 +11,6 @@ Offline bootstrap fixtures passed for source extraction, Node archive selection,
 
 
 Automatic endpoint discovery uses local routing, bounded HTTPS fallback and a manual override. Offline tests cover all three paths.
+
+
+Added the installation access summary and hades panel submenu. Live key rotation and SSH access require Linux verification.

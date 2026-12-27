@@ -14,6 +14,10 @@ Hades detects the public IPv4 automatically. Press Enter twice for UDP 1194. Typ
 
 The command downloads the current main branch and runs the installer with root privileges. It modifies networking and firewall rules. Take a VM snapshot first. [Review the bootstrap](bootstrap.sh) and [installation details](INSTALLATION.md) before running. Live Linux installation is still unverified.
 
+## Panel access
+
+Run `sudo hades` for the main menu, `sudo hades panel` for panel settings or `sudo hades access` for a printable connection summary. Installation prints the admin key once in an interactive terminal. Later visits show the URL, listener, SSH command and VPN endpoint. Choose 1 inside Panel to reveal the key or 2 to rotate it. Rotation restarts Hades and may interrupt VPN connections.
+
 ## Run locally
 
 Extract the ZIP. Open a terminal in the folder containing package.json. Install Node.js 24+ if needed. No npm dependencies are required.

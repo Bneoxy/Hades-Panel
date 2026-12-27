@@ -69,6 +69,10 @@ systemctl daemon-reload
 systemctl enable --now hades
 sleep 4
 systemctl is-active hades openvpn-server@hades8
-echo 'Save your admin key privately'
-cat /var/lib/hades/admin
-echo 'Access via SSH tunnel to 127.0.0.1:8787'
+echo 'Hades Panel installed successfully.'
+/usr/local/bin/hades access
+if [[ -t 1 ]]; then
+  printf 'Admin key (save privately): '
+  cat /var/lib/hades/admin
+fi
+echo 'Management menu: sudo hades    Panel settings: sudo hades panel'

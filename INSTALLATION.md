@@ -11,3 +11,6 @@ The bootstrap fetches a GitHub source archive without Git and reconnects stdin t
 
 
 Hades checks the default IPv4 route first. If the source is private or unavailable, it queries api.ipify.org and then checkip.amazonaws.com over HTTPS. Failed detection prompts for manual entry. On NAT networks the outgoing IP may differ from the inbound address. Type h at the protocol prompt to override it.
+
+
+Panel access is shown at startup and in the terminal menu. The SSH command assumes the VPN hostname is also the SSH host. Use your normal SSH address, port and username when different. The panel remains loopback-only. Existing installations can replace just /usr/local/bin/hades with the current hades script, mode 755, without reinstalling.
