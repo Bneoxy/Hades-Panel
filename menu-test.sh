@@ -20,4 +20,18 @@ grep -q ':8443/' <<< "$out"
 echo 'Panel settings and address display passed'
 
 out=$(testport=8443 bash "$work/menu" ssl <<< 0)
-grep -q "Set or change domain" <<< "$out"
+grep -q "Add domain to panel" <<< "$out"
+# Drive the real menu with a single domain entry and no live ACME calls.
+(
+  settings(){ if [[ $1 == validate-domain ]]; then echo "$2"; else echo "Panel URL https://panel.example.org:8787/"; fi; }
+  ss(){ :; }
+  fake_certbot(){ echo "certbot $*"; }
+  fake_install(){ :; }
+  apply_config(){ echo "apply $*"; }
+  source <(sed -n '/^domain_menu() (/,/^)/p' hades | sed -e 's|! -x /usr/bin/certbot|! -x /bin/bash|' -e 's|/usr/bin/certbot certonly|fake_certbot certonly|' -e 's/^  install /  fake_install /')
+  out=$(domain_menu <<< 'panel.example.org')
+  grep -q 'certbot certonly --non-interactive .* -d panel.example.org' <<< "$out"
+  grep -q 'apply domain panel.example.org' <<< "$out"
+  grep -q 'https://panel.example.org:8787/' <<< "$out"
+  echo 'Single-entry domain setup passed'
+)

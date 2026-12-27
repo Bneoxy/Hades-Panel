@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {X509Certificate} from 'node:crypto'
-import {certificate,sessions,password,panelOrigin,trustedPair} from './settings.mjs'
+import {certificate,sessions,password,panelHostname,panelOrigin,trustedPair} from './settings.mjs'
 import https from 'node:https'
 import {once} from 'node:events'
 import os from 'node:os'
@@ -52,3 +52,7 @@ try{
  assert.throws(()=>trustedPair('panel.example.org',certificate('192.0.2.3').key,chain))
 }finally{fs.rmSync(work,{recursive:true,force:true})}
 console.log('Domain TLS key matching, wrong host rejection and HTTPS origin passed')
+
+assert.equal(panelHostname('v2-v.kravio.ir'),'v2-v.kravio.ir')
+assert.equal(panelHostname(' https://V2-V.kravio.ir:8787/ '),'v2-v.kravio.ir')
+assert.throws(()=>panelHostname('https://user@example.com/path'))

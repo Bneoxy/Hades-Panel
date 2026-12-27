@@ -1,4 +1,4 @@
-# Hades Panel · 0.8.0-alpha
+# Hades Panel · 0.8.1-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -71,7 +71,7 @@ While connected, use ssh USER@10.8.0.1 for Primary or 10.SLOT.0.1 for another in
 
 ## Domain and SSL
 
-Point a DNS-only A record at the VPS. Remove incorrect AAAA records. Keep TCP 80 reachable and free for standalone validation. Allow the chosen panel port. Run sudo hades ssl and choose 1, enter a bare hostname, then follow Certbot prompts. Hades keeps the panel port and enables certbot.timer. Renewal reloads the HTTPS certificate via a deploy hook. Test renewal with sudo certbot renew --cert-name hades-panel.example.org --dry-run using your hostname. Option 2 restores self-signed IP access. Switching domains leaves old Certbot certificates managed separately. Recopy subscription links after changes to the host or port.
+Point a DNS-only A record at the VPS. Remove incorrect AAAA records. Keep TCP 80 reachable and free for standalone validation. Allow the chosen panel port. Run sudo hades ssl and enter your hostname once. Submitting accepts the Let's Encrypt subscriber agreement. New Certbot accounts use no contact email. Press Enter without a hostname to cancel. Hades keeps the panel port and enables certbot.timer. Renewal reloads the HTTPS certificate via a deploy hook. Test renewal with sudo certbot renew --cert-name hades-panel.example.org --dry-run using your hostname. Option 5 in sudo hades panel restores self-signed IP access. Switching domains leaves old Certbot certificates managed separately. Recopy subscription links after changes to the host or port.
 
 ## Connection addresses
 

@@ -15,6 +15,11 @@ access_info() {
   echo
 }
 
+verify_domain() {
+  local port
+  port=$("$app/node" -p "require('/var/lib/hades/web.json').port") || return 1
+  curl --noproxy '*' -fsS --max-time 8 --resolve "$1:$port:127.0.0.1" "https://$1:$port/health" | grep -q '"ok":true'
+}
 apply_config() (
   set -e
   web=/var/lib/hades/web.json
@@ -26,7 +31,7 @@ apply_config() (
   else
     settings "$@" || exit 1
   fi
-  if systemctl restart hades && "$app/check-web"; then
+  if systemctl restart hades && "$app/check-web" && { [[ $1 != domain ]] || verify_domain "$2"; }; then
     echo 'Panel settings updated.'
   else
     echo 'Startup failed. Restoring previous settings.' >&2
@@ -37,29 +42,29 @@ apply_config() (
 )
 
 domain_menu() (
-  local choice host answer
-  access_info
-  echo '1 Set or change domain and issue SSL   2 Return to self-signed IP   0 Back'
-  read -rp 'Domain & SSL [0]: ' choice || return 0
-  case $choice in
-    1)
-      read -rp 'Panel hostname only (panel.example.com): ' host || return 0
-      host=$(settings validate-domain "$host") || return 1
-      echo "Point $host directly to this VPS. TCP 80 must be free and reachable for validation and renewal."
-      echo 'Certbot will request a public certificate and enable automatic renewal. Hades will restart.'
-      read -rp 'Continue [y/N]? ' answer || return 0
-      case ${answer,,} in y|yes) ;; *) return 0;; esac
-      if [[ -n $(ss -Hlnt 'sport = :80') ]]; then
-        echo 'TCP 80 is busy. No service was stopped. Use a reverse proxy or free this port.' >&2
-        return 1
-      fi
-      if [[ ! -x /usr/bin/certbot ]]; then
-        apt-get update || return 1
-        apt-get install -y certbot || return 1
-      fi
-      /usr/bin/certbot certonly --standalone --keep-until-expiring --cert-name "hades-$host" -d "$host" || return 1
-      install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy || return 1
-      install -m 755 /dev/stdin /etc/letsencrypt/renewal-hooks/deploy/hades-panel <<'HOOK' || return 1
+  local host raw
+  echo 'Add domain to panel'
+  echo 'Point DNS at this VPS and allow TCP 80 for validation and renewal.'
+  echo "Submitting a domain accepts the Let's Encrypt subscriber agreement (https://letsencrypt.org/repository/)."
+  echo 'Certbot will run without a contact email. Hades will restart after issuance.'
+  while true; do
+    read -rp 'Panel domain (Enter to cancel): ' raw || return 0
+    [[ -n $raw && $raw != 0 ]] || return 0
+    if host=$(settings validate-domain "$raw"); then break; fi
+    echo 'Try again with a domain such as panel.example.com.' >&2
+  done
+  echo "Setting up HTTPS for $host ..."
+  if [[ -n $(ss -Hlnt 'sport = :80') ]]; then
+    echo 'TCP 80 is busy. No service was stopped. Use a reverse proxy or free this port.' >&2
+    return 1
+  fi
+  if [[ ! -x /usr/bin/certbot ]]; then
+    apt-get update || return 1
+    DEBIAN_FRONTEND=noninteractive apt-get install -y certbot || return 1
+  fi
+  /usr/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --standalone --keep-until-expiring --cert-name "hades-$host" -d "$host" || return 1
+  install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy || return 1
+  install -m 755 /dev/stdin /etc/letsencrypt/renewal-hooks/deploy/hades-panel <<'HOOK' || return 1
 #!/bin/bash
 set -eu
 [[ -x /opt/hades/node && -f /var/lib/hades/web.json ]] || exit 0
@@ -67,13 +72,9 @@ case ${RENEWED_LINEAGE:-} in /etc/letsencrypt/live/hades-*) ;; *) exit 0;; esac
 /opt/hades/node /opt/hades/settings.mjs renew "$RENEWED_LINEAGE"
 if systemctl is-active --quiet hades; then systemctl kill --kill-who=main --signal=HUP hades; fi
 HOOK
-      systemctl enable --now certbot.timer || return 1
-      apply_config domain "$host";;
-    2)
-      read -rp 'Switch to self-signed IP and restart? Old domain links will lose trusted HTTPS [y/N]: ' answer || return 0
-      case ${answer,,} in y|yes) apply_config remove-domain;; esac;;
-    *) return 0;;
-  esac
+  systemctl enable --now certbot.timer || return 1
+  apply_config domain "$host" || return 1
+  settings info
 )
 
 panel_menu() {
@@ -81,7 +82,7 @@ panel_menu() {
   while true; do
     access_info
     echo '1 Change username   2 Change password   3 Change HTTPS port'
-    echo '4 Refresh access details  5 Reset to IP certificate   6 Logs   7 Domain & SSL   0 Back / exit'
+    echo '4 Refresh access details  5 Remove domain / reset to IP   6 Logs   7 Add domain to panel   0 Back / exit'
     read -rp 'Panel action [0]: ' option || return 0
     case ${option,,} in
       0|q|'') return 0;;
@@ -117,7 +118,7 @@ case "${cmd,,}" in
   while true; do
     access_info
     echo '1 Status   2 Customers   3 Instances   4 Logs   5 Restart   6 Backup'
-    echo '7 Panel settings and access   8 Domain & SSL   0 Exit'
+    echo '7 Panel settings and access   8 Add domain to panel   0 Exit'
     read -rp 'Action [0]: ' option || exit 0
     case ${option,,} in
       1) "$0" status || true;; 2) "$0" users || true;; 3) "$0" ports || true;;
@@ -126,7 +127,7 @@ case "${cmd,,}" in
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
   done;;
- version) echo '0.8.0-alpha';;
+ version) echo '0.8.1-alpha';;
  status) systemctl --no-pager status hades 'openvpn-server@hades*.service';;
  logs) journalctl -u hades -n 100 --no-pager;;
  start|stop|restart) systemctl "${cmd,,}" hades;;

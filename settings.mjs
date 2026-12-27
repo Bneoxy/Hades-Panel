@@ -64,6 +64,11 @@ export function certificate(ip){
   return {key,cert,ip}
   }finally{fs.rmSync(file,{force:true});fs.rmdirSync(folder)}
 }
+export function panelHostname(value){
+  const host=domainName(value.trim().replace(/^https?:\/\//i,'').replace(/(?::[0-9]{1,5})?\/?$/,''))
+  if(!host||host.length>240)throw Error('Enter a valid panel hostname')
+  return host
+}
 export function panelOrigin(c){
   return 'https://'+(c.domain||c.ip)+':'+c.port
 }
@@ -80,8 +85,7 @@ async function cli([op,arg,port]){
   const c=old?{...old}:{user:'admin',setup:true}
   if(op==='validate-domain'||op==='domain'||op==='renew'){
     if(op==='renew'&&(!c.domain||arg!=='/etc/letsencrypt/live/hades-'+c.domain))return
-    const host=domainName(op==='renew'?c.domain:arg)
-    if(!host||host.length>240)throw Error('Enter a valid panel hostname')
+    const host=panelHostname(op==='renew'?c.domain:arg)
     if(op==='validate-domain'){console.log(host);return}
     const dir='/etc/letsencrypt/live/hades-'+host+'/'
     const pair=trustedPair(host,fs.readFileSync(dir+'privkey.pem','utf8'),fs.readFileSync(dir+'fullchain.pem','utf8'))

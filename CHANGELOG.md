@@ -1,3 +1,7 @@
+# 0.8.1-alpha
+
+Enter the panel hostname once to request and verify HTTPS automatically.
+
 # 0.8.0-alpha
 
 Domain and SSL menu, HTTPS subscription origins and admin-only per-client connection IPs.
