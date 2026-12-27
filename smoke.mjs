@@ -86,3 +86,30 @@ for(const path of ['/client','/dashboard','/clients']){
  if(path==='/dashboard')assert.equal(ctx.route(),4)
 }
 console.log('Route selection passed')
+
+const sim=main(true)
+const adminCall=(action,fields)=>sim.api(sim.admin,{action,...fields})
+const plan={name:'Trial',gb:5,exp:0,hours:0,maxConnections:2}
+const user=adminCall('save',plan).users[0].id
+adminCall('port',{proto:'tcp',port:443})
+const firstPeer='192.0.2.1:1234',nextPeer='192.0.2.1:1235'
+assert.ok(sim.admit(user,8,firstPeer))
+assert.ok(sim.admit(user,8,nextPeer))
+assert.equal(sim.one(user).maxConnections,2)
+assert.equal(adminCall('list').users[0].connected,2)
+assert.ok(!sim.admit(user,9,firstPeer))
+sim.meter(user,firstPeer,20,10,5)
+sim.meter(user,nextPeer,20,20,5)
+sim.depart(user,8,firstPeer,21,11,6)
+assert.equal(sim.one(user).up,41)
+assert.equal(sim.one(user).down,31)
+assert.ok(sim.admit(user,9,firstPeer))
+assert.ok(!sim.admit(user,8,firstPeer))
+assert.ok(adminCall('save',{...plan,id:user,maxConnections:-1}).error)
+adminCall('save',{...plan,id:user,maxConnections:0})
+assert.ok(sim.admit(user,8,firstPeer))
+assert.equal(adminCall('list').users[0].connected,3)
+assert.match(config({slot:9,...tcp}),/duplicate-cn/)
+assert.match(ids.get('routes').innerHTML,/Tunneled domain/)
+assert.doesNotMatch(html,/Subscription settings|id=hostSettings/)
+console.log('Same-inbound and cross-inbound admission limits and independent counters passed')

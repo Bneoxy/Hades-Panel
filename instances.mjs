@@ -6,6 +6,7 @@ return `port ${port}
 proto ${proto==='tcp'?'tcp4-server':'udp4'}
 dev hades${slot}
 dev-type tun
+duplicate-cn
 ca ca.crt
 cert server.crt
 key server.key
@@ -49,7 +50,10 @@ export function service(x,op){
    run('systemctl','daemon-reload')
   }
   const body=config(x)
-  if(fs.existsSync(path)&&fs.readFileSync(path,'utf8')!==body)throw Error('Configuration conflict')
+  if(fs.existsSync(path)){
+    const old=fs.readFileSync(path,'utf8')
+    if(old!==body&&old!==body.replace('duplicate-cn\n',''))throw Error('Configuration conflict')
+  }
   fs.writeFileSync(path,body,{mode:0o600})
   run('systemctl','start',unit)
   try{firewall('up')}catch(e){run('systemctl','stop',unit);throw e}

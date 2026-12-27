@@ -83,7 +83,7 @@ case "${cmd,,}" in
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
   done;;
- version) echo '0.4.0-alpha';;
+ version) echo '0.5.0-alpha';;
  status) systemctl --no-pager status hades 'openvpn-server@hades*.service';;
  logs) journalctl -u hades -n 100 --no-pager;;
  start|stop|restart) systemctl "${cmd,,}" hades;;

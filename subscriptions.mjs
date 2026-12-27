@@ -35,6 +35,7 @@ const random=()=>randomBytes(32).toString('hex')
 const validKey=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
 export function validRecord(x){
   return x&&typeof x.name==='string'&&x.name.trim().length>0&&x.name.length<=60&&
+    Number.isInteger(x.maxConnections??0)&&(x.maxConnections??0)>=0&&(x.maxConnections??0)<=65535&&
     validKey(x.link)&&validKey(x.secret)&&[0,1].includes(x.disabled)&&
     [x.cap,x.up,x.down,x.seconds,x.exp].every(n=>Number.isSafeInteger(n)&&n>=0)&&
     Number.isFinite(x.hours)&&x.hours>=0&&x.hours<=1e6&&x.exp<=253402300799
@@ -99,13 +100,6 @@ export function managedProfile(template,protocol,port,host){
 }
 
 export function subscriptions(db){
-  db.exec("CREATE TABLE IF NOT EXISTS tunnel_hosts(owner TEXT PRIMARY KEY, host TEXT NOT NULL)")
-  const domain=id=>db.prepare('SELECT host FROM tunnel_hosts WHERE owner=?').get(id)?.host||''
-  const setDomain=(id,value)=>{
-    const host=domainName(value)
-    db.prepare('INSERT OR REPLACE INTO tunnel_hosts VALUES(?,?)').run(id,host)
-    return {host}
-  }
   db.exec('CREATE TABLE IF NOT EXISTS links(id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, replacement TEXT)')
   const lookup=db.prepare('SELECT * FROM links WHERE id=?')
   function ensure(id){
@@ -117,7 +111,6 @@ export function subscriptions(db){
     return row
   }
   return {
-    domain,setDomain, effective:id=>domain(id)||domain('*'),
     find:key=>validKey(key)?db.prepare('SELECT users.* FROM links JOIN users USING(id) WHERE token=?').get(key):null,
     lookup:id=>lookup.get(id),
     issue(id,rotate=false){
@@ -130,15 +123,14 @@ export function subscriptions(db){
       db.prepare('UPDATE links SET replacement=? WHERE id=?').run(raw,id)
       return {ok:true}
     },
-    remove:id=>{db.prepare('DELETE FROM tunnel_hosts WHERE owner=?').run(id);db.prepare('DELETE FROM links WHERE id=?').run(id)},
+    remove:id=>{db.prepare('DELETE FROM links WHERE id=?').run(id)},
     exportAll(){
       return db.prepare('SELECT * FROM users ORDER BY id').all().map(({id,...user})=>{
         const entry=ensure(id)
-        return {...user,tunnel:domain(id),link:entry.token,external:!!entry.replacement}
+        return {...user,link:entry.token,external:!!entry.replacement}
       })
     },
     restore(record,issueCertificate){
-      const host=domainName(record?.tunnel??'')
       if(!validRecord(record))return {error:'Invalid customer record'}
       if(db.prepare('SELECT id FROM links WHERE token=?').get(record.link)||
          db.prepare('SELECT id FROM users WHERE secret=?').get(record.secret))return {skipped:true}
@@ -149,10 +141,24 @@ export function subscriptions(db){
         const {name,secret,cap,hours,exp,disabled,up,down,seconds,link}=record
         db.prepare('INSERT INTO users(id,name,secret,cap,hours,exp,disabled,up,down,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,name,secret,cap,hours,exp,disabled,up,down,seconds)
         db.prepare('INSERT INTO links(id,token) VALUES(?,?)').run(id,link)
-        if(host)setDomain(id,host)
+        db.prepare('UPDATE users SET maxConnections=? WHERE id=?').run(record.maxConnections??1,id)
         db.exec('COMMIT')
         return {restored:true}
       }catch(e){db.exec('ROLLBACK');throw e}
     }
   }
+}
+
+export function initInboundDomains(db){
+  db.exec('PRAGMA foreign_keys=ON')
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='inbound_domains'").get())return
+  db.exec('BEGIN IMMEDIATE')
+  try{
+    db.exec("CREATE TABLE inbound_domains(slot INTEGER PRIMARY KEY REFERENCES instances(slot) ON DELETE CASCADE,host TEXT NOT NULL)")
+    if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tunnel_hosts'").get()){
+      const global=db.prepare("SELECT host FROM tunnel_hosts WHERE owner='*'").get()
+      if(global?.host)db.prepare('INSERT INTO inbound_domains SELECT slot,? FROM instances').run(domainName(global.host))
+    }
+    db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
 }

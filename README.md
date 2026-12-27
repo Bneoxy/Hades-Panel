@@ -1,4 +1,4 @@
-# Hades Panel · 0.4.0-alpha
+# Hades Panel · 0.5.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -55,4 +55,6 @@ The portable backup includes plan limits, usage counters, disabled status, login
 
 Use /dashboard for server health and /clients for customer administration. Share /client for client key login. Private subscription URLs still work.
 
-Under Clients, choose Subscription settings to set a default tunneled hostname. Choose Subscription link on a client row for a client-specific override. Enter a bare DNS hostname such as vpn.example.com. The next download rewrites remote hosts, keeping each selected port and transport. A saved override takes priority over the default. Clear both to return to the original host. The stored custom profile is never modified. The setting does not provision DNS, set up a tunnel or change the panel URL. Point the hostname at a compatible OpenVPN endpoint before distributing profiles.
+Open Inbounds and choose Add inbound or Edit. Enter a bare hostname such as vpn.example.com under Tunneled domain. Clear it to use the original VPN address. Each listener uses its own hostname for future managed downloads by every client. Custom uploads and subscription URLs are unchanged. Configure DNS and tunneling separately. The previous global default migrates to existing inbounds once. Previous per-customer overrides no longer apply.
+
+In Clients, choose Add or Edit to set Max simultaneous connections. New clients and older accounts without a limit start at 1. Set 0 for unlimited, subject to server capacity. All active TCP and UDP sessions for that client count together. Lowering a limit blocks new sessions until the count drops below it. Use Disconnect to end existing sessions immediately. These settings apply to managed VPN connections only.

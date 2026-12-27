@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {main} from './panel.mjs'
-import {checkProfile,hostMonitor,domainName,managedProfile,remoteHost} from './subscriptions.mjs'
+import {DatabaseSync} from 'node:sqlite'
+import {initInboundDomains,checkProfile,hostMonitor,domainName,managedProfile,remoteHost} from './subscriptions.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 
@@ -38,14 +39,14 @@ assert.equal(managedProfile(demo,'udp',1194,''),demo)
 assert.equal(managedProfile(demo,'tcp',443,'edge.example.org'),'client\nproto tcp-client\nremote edge.example.org 443\n')
 const inline='<cert>\r\nremote secret.test 1194\r\n</cert>\r\n'
 assert.equal(remoteHost('remote 192.0.2.1 1194 tcp\r\n'+inline,'edge.example.org'),'remote edge.example.org 1194 tcp\r\n'+inline)
-admin(src,'domain',{id:'*',host:'global.example.org'})
-assert.match(sub('profile').profile,/remote global.example.org 1194/)
-admin(src,'domain',{id,host:'override.example.org'})
-assert.match(sub('profile').profile,/remote override.example.org 1194/)
-admin(src,'domain',{id,host:''})
-assert.match(sub('profile').profile,/remote global.example.org 1194/)
-admin(src,'domain',{id:'*',host:''})
+const change={proto:'udp',port:1194,slot:8,editDomain:true}
+assert.equal(admin(src,'port',{...change,tunnel:'udp.example.org'}).instances[0].tunnel,'udp.example.org')
+assert.ok(admin(src,'port',{...change,tunnel:'bad:123'}).error)
+assert.equal(admin(src,'port',{proto:'tcp',port:1194,tunnel:'tcp.example.org'}).instances[1].tunnel,'tcp.example.org')
 assert.equal(sub('profile').profile,file)
+assert.equal(admin(src,'port',{...change,tunnel:''}).instances[0].tunnel,'')
+assert.equal(admin(src,'list').instances[1].tunnel,'tcp.example.org')
+assert.equal(admin(src,'link',{id}).tunnel,undefined)
 const updated=file.replace('1194','5500')
 admin(src,'replaceProfile',{id,profile:updated})
 assert.equal(sub('profile').profile,updated)
@@ -53,7 +54,7 @@ admin(src,'toggle',{id})
 assert.ok(sub('profile').error)
 admin(src,'toggle',{id})
 src.meter(id,'a',12,34,2)
-admin(src,'domain',{id,host:'move.example.org'})
+admin(src,'save',{id,name:'Alex',gb:3,hours:7,exp:0,maxConnections:3})
 const {records}=admin(src,'exportSubs')
 assert.ok(!JSON.stringify(records).includes('vpn.example.org'))
 const html=fs.readFileSync('index.html','utf8')
@@ -74,7 +75,7 @@ for(const record of JSON.parse(new TextDecoder().decode(plain))){
  assert.ok(admin(dst,'importSub',{record}).skipped)
 }
 const imported=dst.api('sub:'+link,{action:'list'})
-assert.equal(admin(dst,'link',{id:dst.api(a.issued,{action:'list'}).users[0].id}).tunnel,'move.example.org')
+assert.equal(dst.api(a.issued,{action:'list'}).users[0].maxConnections,3)
 assert.equal(imported.used,46)
 assert.equal(imported.name,'Alex')
 assert.ok(!imported.external)
@@ -95,3 +96,13 @@ context.portal({...imported,demo:false})
 assert.match(ids.get('portal').innerHTML,/Download .ovpn/)
 assert.doesNotMatch(ids.get('portal').innerHTML,/New customer/)
 console.log('Link isolation, replacement, rotation, encrypted migration, deduplication, CPU and RAM passed')
+
+const legacy=new DatabaseSync(':memory:')
+legacy.exec("CREATE TABLE instances(slot INTEGER PRIMARY KEY);INSERT INTO instances VALUES(8),(9);CREATE TABLE tunnel_hosts(owner TEXT,host TEXT);INSERT INTO tunnel_hosts VALUES('*','old.example.org'),('alice','alice.example.org')")
+initInboundDomains(legacy)
+assert.equal(legacy.prepare('SELECT COUNT(*) AS n FROM inbound_domains WHERE host=?').get('old.example.org').n,2)
+legacy.exec("DELETE FROM instances WHERE slot=9;UPDATE inbound_domains SET host='' WHERE slot=8")
+initInboundDomains(legacy)
+assert.equal(legacy.prepare("SELECT COUNT(*) AS n FROM inbound_domains WHERE host<>''").get().n,0)
+legacy.close()
+console.log('Inbound domain migration and clearing passed')

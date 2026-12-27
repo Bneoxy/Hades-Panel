@@ -1,10 +1,10 @@
-# 0.4.0-alpha · integration pending
+# 0.5.0-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
 Passed in Windows with Node 26: in-memory account and quota tests, two-slot aggregation, duplicate disconnect, config generation, cross-account permission checks, renewal and simulated DOM rendering. Git Bash syntax checks passed. No Linux subsystem available. No live HTTP browser session, installation, network, throughput, certificate, reboot or backup restore tests completed.
 
-Partial implementation across phases 1–12. Native Node modules and plain browser JavaScript remain in use. No TypeScript/React migration. Open work includes session reconciliation, unique device certificates, reusable plans, simultaneous and speed caps, first-use activation, 2FA, password sessions, automated trusted TLS, full audit coverage, historical charts, automated restore/update/rollback, migrations for existing installs and multi-server controls. Phases 13–16 remain open. Published on GitHub. Added a one-line interactive bootstrap and isolated Node 24 fallback. Live VPS testing is still pending.
+Partial implementation across phases 1–12. Native Node modules and plain browser JavaScript remain in use. No TypeScript/React migration. Open work includes session reconciliation, unique device certificates, reusable plans, live connection-limit testing and speed caps, first-use activation, 2FA, password sessions, automated trusted TLS, full audit coverage, historical charts, automated restore/update/rollback, migrations for existing installs and multi-server controls. Phases 13–16 remain open. Published on GitHub. Added a one-line interactive bootstrap and isolated Node 24 fallback. Live VPS testing is still pending.
 
 
 Offline bootstrap fixtures passed for source extraction, Node archive selection, extraction and rejection of modified data.
@@ -22,3 +22,5 @@ Moved listener management to the admin Inbounds tab. Connection badges appear in
 Portable customer migration is separate from full-system restoration. Subscription, cryptographic round-trip and resource meter tests passed offline. Real VPS migration and browser testing are pending.
 
 Dashboard, client management and client key login are on separate routes. Domain fallback, transfer of client overrides, remote-line preservation and simulated view transitions passed locally. No live DNS, browser or OpenVPN connectivity check.
+
+Inbound domain migration and per-client admission tests passed with simulated peers. Real Linux session and upgrade tests remain pending.

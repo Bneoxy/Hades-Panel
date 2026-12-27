@@ -4,4 +4,4 @@ Production /var/lib/hades/db. Demo demo-data/db. WAL enabled. users stores the c
 
 The additive links table contains customer ID, a unique random download token, and an optional custom profile. Deletion removes the link. Portable import creates new IDs and retains tokens.
 
-The tunnel_hosts table stores the default under * and overrides by customer ID. Portable backups include per-customer overrides. Configure the destination-wide default separately.
+inbound_domains maps a listener slot to its hostname. The legacy tunnel_hosts table is retained for rollback only. users.maxConnections is included in portable backups. Each usage snapshot is keyed by customer, slot and peer address.

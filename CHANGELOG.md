@@ -1,3 +1,7 @@
+# 0.5.0-alpha
+
+Inbound-specific domains, shield branding, subscription artwork and per-client simultaneous connection limits.
+
 # 0.4.0-alpha
 
 Separate dashboard, clients and client-login routes. New Hades VPN artwork. Default and per-client tunneled domains for downloads.
