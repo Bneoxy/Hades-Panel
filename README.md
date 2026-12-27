@@ -1,4 +1,4 @@
-# Hades Panel · 0.3.0-alpha
+# Hades Panel · 0.4.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -50,3 +50,9 @@ Change the factory administrator password before you share any links. Anyone wit
 4. Customers download and re-import updated files manually. Previously downloaded files are independent of the link. Rotate link invalidates the URL only. Revoke old certificates on the original VPN as needed.
 
 The portable backup includes plan limits, usage counters, disabled status, login hashes and link tokens. It excludes custom uploads, private keys, administrator settings, inbounds and history. It is separate from the full terminal backup. Save the passphrase separately. Imported accounts use managed profiles until replaced. Retry interrupted imports using the same backup.
+
+## Dashboard, clients and tunneled domains
+
+Use /dashboard for server health and /clients for customer administration. Share /client for client key login. Private subscription URLs still work.
+
+Under Clients, choose Subscription settings to set a default tunneled hostname. Choose Subscription link on a client row for a client-specific override. Enter a bare DNS hostname such as vpn.example.com. The next download rewrites remote hosts, keeping each selected port and transport. A saved override takes priority over the default. Clear both to return to the original host. The stored custom profile is never modified. The setting does not provision DNS, set up a tunnel or change the panel URL. Point the hostname at a compatible OpenVPN endpoint before distributing profiles.

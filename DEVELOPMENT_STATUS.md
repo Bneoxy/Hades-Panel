@@ -1,4 +1,4 @@
-# 0.3.0-alpha · integration pending
+# 0.4.0-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -20,3 +20,5 @@ Default admin / admin login works without a private code. Custom passwords and u
 Moved listener management to the admin Inbounds tab. Connection badges appear in Customers. Simulated OpenVPN status and DOM checks cover entry, exit, stopped listeners and role visibility. Live VPS testing is pending.
 
 Portable customer migration is separate from full-system restoration. Subscription, cryptographic round-trip and resource meter tests passed offline. Real VPS migration and browser testing are pending.
+
+Dashboard, client management and client key login are on separate routes. Domain fallback, transfer of client overrides, remote-line preservation and simulated view transitions passed locally. No live DNS, browser or OpenVPN connectivity check.

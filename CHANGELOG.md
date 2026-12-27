@@ -1,3 +1,7 @@
+# 0.4.0-alpha
+
+Separate dashboard, clients and client-login routes. New Hades VPN artwork. Default and per-client tunneled domains for downloads.
+
 # 0.3.0-alpha
 
 Private subscription pages, replacement profiles, encrypted subscription migration, CPU and RAM monitoring and compact customer actions.

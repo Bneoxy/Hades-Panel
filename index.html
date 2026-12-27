@@ -29,12 +29,28 @@ nav button.active{background:#40191f;color:#ff9199}#search{max-width:260px;margi
 #inbounds td:last-child,#inbounds th:last-child{text-align:right}
 body{background:radial-gradient(ellipse at 75% 0,#23101a,transparent 42%),#0b0b10;min-height:100vh;color:#f6f6fa;font-family:Inter,"Segoe UI",sans-serif}header{background:#101015;border-color:#26262e}b.logo{background:linear-gradient(140deg,#fa5252,#a71a34);box-shadow:0 3px 20px #de26332b}article,section,dialog{background:linear-gradient(125deg,#1b1b23,#15151c);border:1px solid #2c2d37;box-shadow:0 6px 25px #0001}button{transition:background .15s;border-radius:9px}button.primary{background:#df3447}input:focus,button:focus-visible,select:focus{outline:2px solid #ec5369}h1{letter-spacing:-.7px}#meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#meters article{display:flex;align-items:center;gap:18px;padding:22px}#meters strong{font-size:17px;margin:0 0 3px;letter-spacing:0}.dial{width:82px;height:82px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--tint) var(--pct),#30303d 0)}.dial b{background:#181820;display:grid;place-items:center;border-radius:50%;width:68px;height:68px;font-size:17px}.bars{height:25px;display:flex;gap:3px;align-items:end;margin-top:8px}.bars i{width:5px;border-radius:2px;background:#fc6678}#meters progress{height:10px;width:100%;accent-color:#58d4c2;margin-top:13px}#stats article strong{font-variant-numeric:tabular-nums}#list td:last-child{white-space:normal;min-width:245px}#list td button[data-action=link]{color:#ff94a0;background:#3a1c29}#list td button[data-action=link]:hover{background:#552532}#portal{max-width:570px;margin:8vh auto;padding:32px}#portal progress{width:100%;height:13px;margin:16px 0}#portal button{width:100%;margin:6px 0;padding:13px}#portal h1{overflow-wrap:anywhere}#notice{color:#65dfb8}#transfer{margin-bottom:20px}dialog p{overflow-wrap:anywhere}dialog::backdrop{background:#080812c4;backdrop-filter:blur(4px)}@media(max-width:720px){#meters{grid-template-columns:1fr;gap:0}#stats article{margin-bottom:5px}#stats{margin-bottom:16px}#meters article{padding:14px;margin-bottom:12px}#heading{font-size:24px}}
 #list select{padding:7px 8px;font-size:12px}#list td:last-child{min-width:190px}#list td:first-child{max-width:180px;white-space:normal;overflow-wrap:anywhere}#list td:nth-child(3){font-variant-numeric:tabular-nums}#list td:nth-child(2) small{margin-top:5px}
+
+#tabs button:last-child{order:-1}
+#hero,.picture{background:#08080b url(/vpn.jpg) center right/cover no-repeat}
+#hero{padding:clamp(22px,4vw,48px);min-height:210px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+#hero h2{font-size:clamp(24px,3vw,40px);letter-spacing:-1px;margin:6px 0}
+#hero small{color:#fb8995;letter-spacing:2px;font-weight:700}
+#hero p{margin:0 0 20px;color:#dedee6}
+.picture{height:138px;margin:-22px -22px 22px;border-radius:14px 14px 0 0}
+#portal .picture{margin:-32px -32px 24px;height:176px}
+#login{margin:6vh auto}#loginRoute{display:block;color:#ff909c;text-align:center;margin-top:18px}
+#hostSettings{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+#hostSettings input{margin-bottom:5px}
+#hostSettings button{margin-top:10px}
+#share{max-height:90vh;overflow-y:auto}#share h2{overflow-wrap:anywhere}
+#defaults{margin-right:8px}#defaultInfo{overflow-wrap:anywhere;margin-bottom:12px}
+@media(max-width:680px){#hero{background-image:linear-gradient(90deg,#09090dee,#09090d66),url(/vpn.jpg)}#hero h2{max-width:65%}}
 </style>
 <header><b class=logo>H</b><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Logout</button></header>
 <main><section id=portal hidden></section>
-<dialog id=share><h2 id=shareTitle>Subscription</h2><label>Private download link<input id=url readonly></label><button class=primary id=copyLink>Copy link</button><button id=renewLink>Rotate link</button><p id=notice></p><small>Anyone with this link can download this customer's profile. Keep the same domain and port when migrating servers.</small><hr><h3 id=profileSource></h3><label>Replace with a trusted, self-contained .ovpn file<input type=file accept=".ovpn" id=uploadProfile></label><small>Only the subscription download changes. External VPNs manage their own traffic limits. Existing downloads remain usable until revoked on that server.</small><p><button id=managed>Use Hades profiles</button><button id=doneLink>Done</button></p></dialog>
-<dialog id=migrate><h2>Subscription backup</h2><p>Transfers customer plans, counters, login key hashes and subscription links to a new Hades panel. Imported customers receive fresh profiles from the destination server.</p><small>Custom uploads, VPN private keys, traffic history and inbound settings are excluded. Existing customers with matching links or keys are skipped. Keep your original panel domain and port.</small><p></p><label>Backup passphrase (12+ characters)<input type=password id=phrase autocomplete=off></label><button id=exportSubs class=primary>Export encrypted backup</button><hr><label>Import .hades backup<input type=file id=archive accept=".hades"></label><button id=importSubs>Import customers</button><button id=closeTransfer>Close</button><p role=status id=progressText></p></dialog><section id=login><h1>Welcome back</h1><form id=auth><label>Admin username (leave blank for customer key)<input id=username autocomplete=username></label><label>Password or customer key<input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form></section>
-<div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Inbounds</button><button>Traffic</button><button>Activity log</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><div id=meters hidden></div><div class=row id=stats></div>
+<dialog id=share><h2 id=shareTitle>Subscription</h2><label>Private download link<input id=url readonly></label><button class=primary id=copyLink>Copy link</button><button id=renewLink>Rotate link</button><div id=hostSettings><label>Tunneled domain<input id=tunnel maxlength=253 autocomplete=off placeholder="vpn.example.com"></label><small>Hostname only. Clear to use the default. Does not change the subscription URL.</small><button type=button id=saveHost>Save domain</button></div><p id=notice></p><small>Anyone with this link can download this customer's profile. Keep the same domain and port when migrating servers.</small><hr><h3 id=profileSource></h3><label>Replace with a trusted, self-contained .ovpn file<input type=file accept=".ovpn" id=uploadProfile></label><small>Only the subscription download changes. External VPNs manage their own traffic limits. Existing downloads remain usable until revoked on that server.</small><p><button id=managed>Use Hades profiles</button><button id=doneLink>Done</button></p></dialog>
+<dialog id=migrate><h2>Subscription backup</h2><p>Transfers customer plans, counters, login key hashes and subscription links to a new Hades panel. Imported customers receive fresh profiles from the destination server.</p><small>Custom uploads, VPN private keys, traffic history and inbound settings are excluded. Existing customers with matching links or keys are skipped. Keep your original panel domain and port.</small><p></p><label>Backup passphrase (12+ characters)<input type=password id=phrase autocomplete=off></label><button id=exportSubs class=primary>Export encrypted backup</button><hr><label>Import .hades backup<input type=file id=archive accept=".hades"></label><button id=importSubs>Import customers</button><button id=closeTransfer>Close</button><p role=status id=progressText></p></dialog><section id=login><div class=picture role=img aria-label="Hades VPN shield"></div><h1 id=loginHeading>Hades Panel</h1><form id=auth><label id=userField>Admin username (blank for access key)<input id=username autocomplete=username></label><label><span id=keyLabel>Password or customer key</span><input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form><a id=loginRoute href="/client">Client login</a></section>
+<div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Inbounds</button><button>Traffic</button><button>Activity log</button><button>Dashboard</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><section id=hero hidden><small>HADES VPN</small><h2>Server overview</h2><p id=healthSummary></p><div><button id=openClients class=primary>Manage clients</button> <button id=openInbounds>Inbounds</button></div></section><div id=meters hidden></div><div class=row id=stats></div>
 <section id=profiles><div class=row><h2>Connection profiles</h2><select id=ports aria-label="Profile inbound"></select></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
 <section id=inbounds hidden><div class=row><h2>OpenVPN listeners</h2><button class=primary id=plus>+ Add inbound</button></div><small>Allow each protocol and port in your VPS firewall. All inbounds share customer limits.</small><div id=routes></div></section>
 <dialog id=inbound><form id=createInbound><h2>Add inbound</h2>
@@ -42,6 +58,8 @@ body{background:radial-gradient(ellipse at 75% 0,#23101a,transparent 42%),#0b0b1
 <label>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
 <p id=inboundError class=warn role=alert></p>
 <button type=button id=cancelInbound>Cancel</button><button class=primary>Add inbound</button></form></dialog>
+<button id=defaults hidden>Subscription settings</button><small id=defaultInfo hidden></small>
+<dialog id=domains><form id=domainForm><h2>Subscription settings</h2><label>Default tunneled domain<input id=defaultHost placeholder="vpn.example.com" maxlength=253 autocomplete=off></label><p>Applies to all new downloads unless a client has an override. Leave blank for the original VPN address. Ports and protocols stay the same.</p><p id=defaultError class=warn></p><button id=cancelDefault type=button>Cancel</button><button class=primary>Save default</button></form></dialog>
 <button id=transfer hidden>Subscription backup</button><section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
 <dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><label>Total data in GB · 0 for unlimited<input type=number min=0 step=0.001 required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=0.01 required id=hours></label><label>Expires at your local time · optional<input type=datetime-local id=exp></label><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
 <dialog id=issued><h2>Customer access key</h2><p>Share privately. This key is shown once and allows VPN profile downloads.</p><code id=secret></code><p><button id=closeKey>Done</button></p></dialog>
@@ -51,7 +69,7 @@ let key='',data,editing='',busy=false,view=0
 $('logout').onclick=async()=>{try{await fetch('/api',{method:'POST',headers:{Authorization:key},body:JSON.stringify({action:'logout'})})}finally{location.reload()}}
 $('auth').onsubmit=async e=>{
  e.preventDefault()
- const user=$('username').value.trim(),password=$('key').value
+ const user=$('userField').hidden?'':$('username').value.trim(),password=$('key').value
  $('key').value=''
  try{
  if(user){
@@ -74,6 +92,10 @@ async function api(action='list',fields={}){
  $('error').textContent=''
  if(d.subscription){data=d;portal(d);return true}
  if(d.profile){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d.profile]));a.download=fields.proto==='custom'?'hades.ovpn':'hades-'+fields.proto+'-'+fields.port+'.ovpn';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);return true}
+ if(!data){
+   view=d.root?route():0
+   if(typeof history!=='undefined')history.replaceState({},'',d.root?pages[view]:'/client')
+ }
  data=d;render()
  if(d.issued){$('secret').textContent=d.issued;$('issued').showModal()}
  return true
@@ -81,16 +103,23 @@ async function api(action='list',fields={}){
 }
 function render(){
  const {root,instances,demo}=data
- $('meters').hidden=!root||view!==0
+ if(!root&&view!==0&&view!==2)view=0
+ const dashboard=root&&view===4
+ $('hero').hidden=$('meters').hidden=!dashboard
+ $('tabs').children[3].hidden=!root
+ $('defaults').hidden=$('defaultInfo').hidden=!root||view!==0
+ $('defaultInfo').textContent='Default tunneled domain: '+(data.defaultDomain||'Original VPN address')
+ if(dashboard)$('healthSummary').textContent=instances.filter(x=>x.health==='Running').length+' of '+instances.length+' inbounds running'
+ for(const [i,b] of [...$('tabs').children].entries())b.classList?.toggle('active',i===view)
  $('transfer').hidden=!root||view!==0
- if(root&&view===0)$('meters').innerHTML=meters(data.metrics)
- const users=data.users.filter(x=>!root||x.name.toLowerCase().includes($('search').value.toLowerCase()))
+ if(dashboard)$('meters').innerHTML=meters(data.metrics)
+ const users=data.users.filter(x=>view!==0||!root||x.name.toLowerCase().includes($('search').value.toLowerCase()))
  if(!root&&view===1)view=0
  $('tabs').children[1].hidden=!root
  $('inbounds').hidden=view!==1
  $('profiles').hidden=view!==0
  $('add').hidden=!root||view!==0
- $('stats').hidden=view===1
+ $('stats').hidden=root?!dashboard:view!==0
  if(view===1){
   $('routes').innerHTML='<table><thead><tr><th>Inbound</th><th>Protocol</th><th>Port</th><th>VPN subnet</th><th>Status</th><th>Online</th><th>Actions</th></tr></thead><tbody>'+instances.map(x=>{
     const connected=data.users.filter(u=>u.connections.includes(x.proto+'/'+x.port)).length
@@ -99,11 +128,11 @@ function render(){
   }).join('')+'</tbody></table>'
  }
  $('tabs').lastElementChild.hidden=!root
- $('tabs').firstElementChild.textContent=root?'Customers':'My VPN'
+ $('tabs').firstElementChild.textContent=root?'Clients':'My VPN'
  $('heading').textContent=$('tabs').children[view].textContent
  $('search').hidden=!root||view!==0
  $('list').hidden=view!==0
- $('history').hidden=view<2
+ $('history').hidden=view!==2&&view!==3
  if(view===2){
  const max=Math.max(1,...data.history.map(x=>x.up+x.down))
  $('history').innerHTML='<h2>Daily traffic · UTC</h2>'+ (data.history.map(x=>'<div>'+x.day+' <progress max="'+max+'" value="'+(x.up+x.down)+'"></progress> ↑ '+size(x.up)+' ↓ '+size(x.down)+'</div>').join('')||'No traffic recorded yet.')
@@ -137,7 +166,53 @@ $('closeKey').onclick=()=>$('issued').close()
 $('issued').onclose=()=>$('secret').textContent=''
 $('plan').onsubmit=async e=>{e.preventDefault();if(await api('save',{id:editing,name:$('customer').value,gb:+$('gb').value,hours:+$('hours').value,exp:$('exp').value?+new Date($('exp').value)/1000:0}))$('edit').close()}
 function endpoint(){return data.instances.find(x=>x.slot===+$('ports').value)}
-$('tabs').onclick=e=>{if(e.target.tagName!=='BUTTON')return;view=[...$('tabs').children].indexOf(e.target);for(const b of $('tabs').children)b.classList.toggle('active',b===e.target);render()}
+const pages=['/clients','/inbounds','/traffic','/activity','/dashboard']
+function route(){
+ if(typeof location==='undefined')return 0
+ const i=pages.indexOf(location.pathname)
+ return i<0?4:i
+}
+function go(next,save=true){
+ if(!data||data.subscription)return
+ view=data.root?next:(next===2?2:0)
+ if(save&&typeof history!=='undefined')history.pushState({},'',data.root?pages[view]:view===2?'/traffic':'/client')
+ render()
+}
+if(typeof window!=='undefined'){
+ window.addEventListener('popstate',()=>go(route(),false))
+ if(location.pathname==='/client'){
+   $('userField').hidden=true
+   $('keyLabel').textContent='Customer access key'
+   $('loginHeading').textContent='My VPN'
+   $('loginRoute').href='/dashboard'
+   $('loginRoute').textContent='Administrator login'
+ }
+}
+$('tabs').onclick=e=>{if(e.target.tagName==='BUTTON')go([...$('tabs').children].indexOf(e.target))}
+$('openClients').onclick=()=>go(0)
+$('openInbounds').onclick=()=>go(1)
+$('defaults').onclick=()=>{
+ $('defaultHost').value=data.defaultDomain||''
+ $('defaultError').textContent=''
+ $('domains').showModal()
+}
+$('cancelDefault').onclick=()=>$('domains').close()
+$('domainForm').onsubmit=async e=>{
+ e.preventDefault()
+ try{
+  const {host}=await request('domain',{id:'*',host:$('defaultHost').value})
+  data.defaultDomain=host
+  $('domains').close()
+  render()
+ }catch(err){$('defaultError').textContent=err.message}
+}
+$('saveHost').onclick=async()=>{
+ try{
+   const {host}=await request('domain',{id:customerId,host:$('tunnel').value})
+   $('tunnel').value=host
+   $('notice').textContent=host?'New downloads will use '+host:'Using '+(data.defaultDomain||'the original VPN address')
+ }catch(err){$('notice').textContent=err.message}
+}
 $('search').oninput=()=>render()
 $('plus').onclick=()=>{$('inboundError').textContent='';$('createInbound').reset();$('inbound').showModal()}
 $('cancelInbound').onclick=()=>$('inbound').close()
@@ -168,7 +243,7 @@ function customerAction(id,action,label){
  if(action==='edit')return edit(u)
  if(action==='profile'||confirm(e.target.textContent+' — '+u.name+'?'))api(action,{id,...endpoint()})
 }
-setInterval(()=>{if(data&&!data.subscription&&!transferring&&!$('share').open&&!$('migrate').open&&!document.hidden&&!$('edit').open&&!$('issued').open&&!$('inbound').open)api()},5000)
+setInterval(()=>{if(data&&!data.subscription&&!transferring&&!$('domains').open&&!$('share').open&&!$('migrate').open&&!document.hidden&&!$('edit').open&&!$('issued').open&&!$('inbound').open)api()},5000)
 let customerId='',transferring=false
 async function request(action,fields={}){
  const response=await fetch('/api',{method:'POST',headers:{Authorization:key},body:JSON.stringify({action,...fields})})
@@ -188,13 +263,15 @@ function portal(d){
  $('role').textContent='Subscription'
  const choices=d.external?[{proto:'custom',port:0}]:d.options
  const buttons=d.limit?'<p class=warn>'+esc(d.limit)+'</p>':d.demo&&!d.external?'<p>Managed downloads require a VPN server.</p>':choices.map(x=>'<button class=primary data-port="'+x.port+'" data-proto="'+x.proto+'">Download .ovpn'+(d.external?'':' &middot; '+x.proto.toUpperCase()+' / '+x.port)+'</button>').join('')||'<p>No enabled inbounds.</p>'
- $('portal').innerHTML='<small>PRIVATE SUBSCRIPTION</small><h1>'+esc(d.name)+'</h1>'+(d.external?'<p>Custom VPN profile</p>':'<strong>'+size(d.used)+' used'+(d.cap?' of '+size(d.cap):' &middot; Unlimited')+'</strong>'+(d.cap?'<progress max="'+d.cap+'" value="'+d.used+'"></progress>':''))+'<p>'+(d.exp?'Expires '+new Date(d.exp*1000).toLocaleString():'No expiration')+'</p>'+buttons+'<p><small>Save this link. When your provider updates your profile, download the latest file here and import it into OpenVPN. Keep both the link and file private.</small></p>'
+ $('portal').innerHTML='<div class=picture></div><small>PRIVATE SUBSCRIPTION</small><h1>'+esc(d.name)+'</h1>'+(d.external?'<p>Custom VPN profile</p>':'<strong>'+size(d.used)+' used'+(d.cap?' of '+size(d.cap):' &middot; Unlimited')+'</strong>'+(d.cap?'<progress max="'+d.cap+'" value="'+d.used+'"></progress>':''))+'<p>'+(d.exp?'Expires '+new Date(d.exp*1000).toLocaleString():'No expiration')+'</p>'+buttons+'<p><small>Save this link. When your provider updates your profile, download the latest file here and import it into OpenVPN. Keep both the link and file private.</small></p>'
 }
 $('portal').onclick=e=>{const {proto,port}=e.target.dataset;if(proto)api('profile',{proto,port:+port})}
 async function share(u,rotate=false){
  try{
  const result=await request(rotate?'rotateLink':'link',{id:u.id})
  customerId=u.id
+ $('tunnel').value=result.tunnel||''
+ $('tunnel').placeholder=data.defaultDomain||'vpn.example.com'
  $('shareTitle').textContent=u.name+' / Subscription'
  $('profileSource').textContent=u.external?'Custom .ovpn':'Managed Hades profiles'
  $('url').value=location.origin+'/#sub/'+result.link

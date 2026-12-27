@@ -20,6 +20,7 @@ echo 'This restarts Hades and interrupts VPN sessions.'
 read -rp 'Upgrade existing installation [y/N]? ' answer
 case ${answer,,} in yes|y) ;; *) exit 0;; esac
 backup=$(mktemp -d "$home/previous.XXXXXXXX")
+if [[ -f $app/vpn.jpg ]]; then cp "$app/vpn.jpg" "$backup/"; fi
 if [[ -f $app/subscriptions.mjs ]]; then cp "$app/subscriptions.mjs" "$backup/"; fi
 cp "$app"/{panel.mjs,index.html} /usr/local/bin/hades "$backup/"
 "$app/node" --check panel.mjs
@@ -32,6 +33,7 @@ fi
 restore() {
   trap - ERR
   echo 'Restoring previous panel files' >&2
+  if [[ -f $backup/vpn.jpg ]]; then install -m 644 "$backup/vpn.jpg" "$app/"; fi
   if [[ -f $backup/subscriptions.mjs ]]; then install -m 644 "$backup/subscriptions.mjs" "$app/"; fi
   install -m 644 "$backup"/{panel.mjs,index.html} "$app/"
   install -m 755 "$backup/hades" /usr/local/bin/hades
@@ -44,7 +46,7 @@ restore() {
   exit 1
 }
 trap restore ERR
-install -m 644 settings.mjs runtime.sh index.html subscriptions.mjs panel.mjs "$app/"
+install -m 644 settings.mjs runtime.sh index.html vpn.jpg subscriptions.mjs panel.mjs "$app/"
 install -m 755 check-web "$app/"
 install -m 755 hades /usr/local/bin/hades
 systemctl restart hades

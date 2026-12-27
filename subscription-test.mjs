@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {main} from './panel.mjs'
-import {checkProfile,hostMonitor} from './subscriptions.mjs'
+import {checkProfile,hostMonitor,domainName,managedProfile,remoteHost} from './subscriptions.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 
@@ -29,6 +29,23 @@ assert.ok(!checkProfile(file+'config other'))
 assert.ok(!checkProfile(file+'auth-user-pass filename'))
 assert.ok(admin(src,'replaceProfile',{id,profile:file}).ok)
 assert.equal(sub('profile',{id:other.id}).profile,file)
+assert.equal(domainName(' VPN.Example.COM '),'vpn.example.com')
+for(const invalid of ['vpn.example.com:1194','vpn.test\nup x','/path','bad..name','999.0.0.1','https://vpn.test','-bad.test','a'.repeat(64)+'.test'])assert.throws(()=>domainName(invalid))
+assert.equal(sub('domain',{id,host:'vpn.example.org'}).error,'Forbidden')
+assert.ok(admin(src,'domain',{id,host:'vpn.test:99'}).error)
+const demo='client\nproto udp\nremote 192.0.2.1 1194\n'
+assert.equal(managedProfile(demo,'udp',1194,''),demo)
+assert.equal(managedProfile(demo,'tcp',443,'edge.example.org'),'client\nproto tcp-client\nremote edge.example.org 443\n')
+const inline='<cert>\r\nremote secret.test 1194\r\n</cert>\r\n'
+assert.equal(remoteHost('remote 192.0.2.1 1194 tcp\r\n'+inline,'edge.example.org'),'remote edge.example.org 1194 tcp\r\n'+inline)
+admin(src,'domain',{id:'*',host:'global.example.org'})
+assert.match(sub('profile').profile,/remote global.example.org 1194/)
+admin(src,'domain',{id,host:'override.example.org'})
+assert.match(sub('profile').profile,/remote override.example.org 1194/)
+admin(src,'domain',{id,host:''})
+assert.match(sub('profile').profile,/remote global.example.org 1194/)
+admin(src,'domain',{id:'*',host:''})
+assert.equal(sub('profile').profile,file)
 const updated=file.replace('1194','5500')
 admin(src,'replaceProfile',{id,profile:updated})
 assert.equal(sub('profile').profile,updated)
@@ -36,11 +53,12 @@ admin(src,'toggle',{id})
 assert.ok(sub('profile').error)
 admin(src,'toggle',{id})
 src.meter(id,'a',12,34,2)
+admin(src,'domain',{id,host:'move.example.org'})
 const {records}=admin(src,'exportSubs')
 assert.ok(!JSON.stringify(records).includes('vpn.example.org'))
 const html=fs.readFileSync('index.html','utf8')
 const script=html.split('<script>')[1].split('</script>')[0]
-const ids=new Map([...html.matchAll(/ id=([a-zA-Z]+)/g)].map(([,id])=>[id,{value:'',children:[{},{},{},{}],lastElementChild:{},firstElementChild:{}}]))
+const ids=new Map([...html.matchAll(/ id=([a-zA-Z]+)/g)].map(([,id])=>[id,{value:'',children:[{},{},{},{},{}],lastElementChild:{},firstElementChild:{}}]))
 const context=vm.createContext({document:{getElementById:id=>ids.get(id)},setInterval(){},Blob,crypto,TextEncoder,TextDecoder,Uint8Array})
 vm.runInContext(script,context)
 const encrypt=context.cryptBackup
@@ -56,6 +74,7 @@ for(const record of JSON.parse(new TextDecoder().decode(plain))){
  assert.ok(admin(dst,'importSub',{record}).skipped)
 }
 const imported=dst.api('sub:'+link,{action:'list'})
+assert.equal(admin(dst,'link',{id:dst.api(a.issued,{action:'list'}).users[0].id}).tunnel,'move.example.org')
 assert.equal(imported.used,46)
 assert.equal(imported.name,'Alex')
 assert.ok(!imported.external)

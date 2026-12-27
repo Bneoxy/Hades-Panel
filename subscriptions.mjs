@@ -65,7 +65,47 @@ export function checkProfile(raw){
   return !block&&client&&remote
 }
 
+export function domainName(value){
+  if(typeof value!=='string'||/[\x00-\x1f\x7f]/.test(value))throw Error('Invalid domain')
+  const host=value.trim().toLowerCase()
+  if(!host)return ''
+  const labels=host.split('.')
+  if(host.length>253||labels.length<2||!/[a-z]/.test(labels.at(-1))||
+     !labels.every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x)))
+    throw Error('Enter a hostname such as vpn.example.com without a protocol, path or port.')
+  return host
+}
+
+// Preserve original line endings, inline keys, comments and per-remote port/protocol.
+export function remoteHost(profile,value){
+  const domain=domainName(value)
+  if(!domain)return profile
+  let block=''
+  return profile.split(/(\r\n|\r|\n)/).map(line=>{
+    if(block){
+      if(line.trim()==='</'+block+'>')block=''
+      return line
+    }
+    const start=line.trim().match(/^<([\w-]+)>$/)
+    if(start){block=start[1];return line}
+    return line.replace(/^([ \t]*remote[ \t]+)\S+/,(_,prefix)=>prefix+domain)
+  }).join('')
+}
+
+export function managedProfile(template,protocol,port,host){
+  const client=template.replace(/^proto .+$/m,'proto '+(protocol==='tcp'?'tcp-client':'udp'))
+    .replace(/^(remote \S+) \d+/m,(_,remote)=>remote+' '+port)
+  return remoteHost(client,host)
+}
+
 export function subscriptions(db){
+  db.exec("CREATE TABLE IF NOT EXISTS tunnel_hosts(owner TEXT PRIMARY KEY, host TEXT NOT NULL)")
+  const domain=id=>db.prepare('SELECT host FROM tunnel_hosts WHERE owner=?').get(id)?.host||''
+  const setDomain=(id,value)=>{
+    const host=domainName(value)
+    db.prepare('INSERT OR REPLACE INTO tunnel_hosts VALUES(?,?)').run(id,host)
+    return {host}
+  }
   db.exec('CREATE TABLE IF NOT EXISTS links(id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, replacement TEXT)')
   const lookup=db.prepare('SELECT * FROM links WHERE id=?')
   function ensure(id){
@@ -77,6 +117,7 @@ export function subscriptions(db){
     return row
   }
   return {
+    domain,setDomain, effective:id=>domain(id)||domain('*'),
     find:key=>validKey(key)?db.prepare('SELECT users.* FROM links JOIN users USING(id) WHERE token=?').get(key):null,
     lookup:id=>lookup.get(id),
     issue(id,rotate=false){
@@ -89,14 +130,15 @@ export function subscriptions(db){
       db.prepare('UPDATE links SET replacement=? WHERE id=?').run(raw,id)
       return {ok:true}
     },
-    remove:id=>db.prepare('DELETE FROM links WHERE id=?').run(id),
+    remove:id=>{db.prepare('DELETE FROM tunnel_hosts WHERE owner=?').run(id);db.prepare('DELETE FROM links WHERE id=?').run(id)},
     exportAll(){
       return db.prepare('SELECT * FROM users ORDER BY id').all().map(({id,...user})=>{
         const entry=ensure(id)
-        return {...user,link:entry.token,external:!!entry.replacement}
+        return {...user,tunnel:domain(id),link:entry.token,external:!!entry.replacement}
       })
     },
     restore(record,issueCertificate){
+      const host=domainName(record?.tunnel??'')
       if(!validRecord(record))return {error:'Invalid customer record'}
       if(db.prepare('SELECT id FROM links WHERE token=?').get(record.link)||
          db.prepare('SELECT id FROM users WHERE secret=?').get(record.secret))return {skipped:true}
@@ -107,6 +149,7 @@ export function subscriptions(db){
         const {name,secret,cap,hours,exp,disabled,up,down,seconds,link}=record
         db.prepare('INSERT INTO users(id,name,secret,cap,hours,exp,disabled,up,down,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,name,secret,cap,hours,exp,disabled,up,down,seconds)
         db.prepare('INSERT INTO links(id,token) VALUES(?,?)').run(id,link)
+        if(host)setDomain(id,host)
         db.exec('COMMIT')
         return {restored:true}
       }catch(e){db.exec('ROLLBACK');throw e}

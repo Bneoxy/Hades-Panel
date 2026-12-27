@@ -7,3 +7,5 @@ Administrator actions include save with name, gb, hours, exp (Unix seconds), opt
 Production login uses POST /api with Authorization: login and action login, user and password. GET /health reports listener availability. Admin requests then use the returned session in Authorization. Logout revokes the token.
 
 Subscription fragments become sub: tokens in Authorization. Only list and profile are allowed. Admin link, rotateLink and replaceProfile actions use a customer id. exportSubs and importSub support portable migration. Browser encryption happens locally. Metrics are returned only to administrators.
+
+Admin action domain takes id (customer ID or * for the default) and host (bare hostname, empty to clear). This affects future downloads only.

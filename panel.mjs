@@ -1,4 +1,4 @@
-import {hostMonitor,subscriptions} from './subscriptions.mjs'
+import {hostMonitor,subscriptions,managedProfile,remoteHost} from './subscriptions.mjs'
 import https from 'node:https'
 import {loadSettings,sessions} from './settings.mjs'
 import {available,service} from './instances.mjs'
@@ -32,8 +32,12 @@ function web(tls){
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ if(req.url==='/vpn.jpg'&&req.method==='GET'){
+   res.setHeader('Content-Type','image/jpeg')
+   return fs.createReadStream('vpn.jpg').on('error',()=>res.destroy()).pipe(res)
+ }
  if(req.url==='/health'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true}))}
- if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
+ if(['/','/dashboard','/clients','/client','/inbounds','/traffic','/activity'].includes(req.url)&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
  if(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization||pending.size>100)return res.writeHead(403).end()
  try{
  if(attempts.size>5000)attempts.clear()
@@ -147,6 +151,11 @@ export function main(test=false){
  if(!root&&!me)return {error:'Invalid access key'}
  if(subscriber&&!['list','profile'].includes(p.action))return {error:'Forbidden'}
  const u=root?one(String(p.id)):me
+ if(root&&p.action==='domain'){
+   if(p.id!=='*'&&!u)return {error:'Customer unavailable'}
+   try{return links.setDomain(p.id==='*'?'*':u.id,p.host)}
+   catch{return {error:'Enter a hostname only, such as vpn.example.com. Leave blank to clear.'}}
+ }
  if(root&&p.action==='exportSubs')return {records:links.exportAll()}
  if(root&&p.action==='importSub')return links.restore(p.record,id=>{
    if(!demo)rsa('--days=3650','build-client-full',id,'nopass')
@@ -154,7 +163,7 @@ export function main(test=false){
  if(root&&['link','rotateLink','replaceProfile'].includes(p.action)){
    if(!u)return {error:'Customer unavailable'}
    if(p.action==='replaceProfile')return links.replace(u.id,p.profile)
-   return {link:links.issue(u.id,p.action==='rotateLink')}
+   return {tunnel:links.domain(u.id),link:links.issue(u.id,p.action==='rotateLink')}
  }
  if(subscriber&&p.action==='list'){
    return {subscription:true,name:u.name,used:u.up+u.down,cap:u.cap,exp:u.exp,limit:reason(u),external:!!links.lookup(u.id)?.replacement,demo,
@@ -167,10 +176,10 @@ export function main(test=false){
  if(p.action==='profile'){
  if(subscriber&&!reason(u)){
   const replacement=links.lookup(u.id)?.replacement
-  if(replacement)return {profile:replacement}
+  if(replacement)return {profile:remoteHost(replacement,links.effective(u.id))}
  }
  if(!u||reason(u)||!endpoint?.enabled||demo)return {error:'Profile unavailable'}
- return {profile:template.replace(/^proto .+$/m,"proto "+(protocol==="tcp"?"tcp-client":"udp")).replace(/^(remote \S+) \d+/m,'$1 '+port)+read(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline')}
+ return {profile:managedProfile(template,protocol,port,links.effective(u.id))+read(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline')}
  }
  let issued
  if(root&&p.action==='port'){
@@ -237,7 +246,7 @@ export function main(test=false){
  if(root&&['save','reset','renew','topup','toggle','rotate','kick','delete','port'].includes(p.action))db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.action,u?.id|| (p.action==='port'?protocol+port:'new'))
  const history=db.prepare("SELECT day,sum(up) up,sum(down) down FROM usage WHERE (? OR id=?) GROUP BY day ORDER BY day DESC LIMIT 30").all(+root,me?.id||'')
  const audit=root?db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 30').all():[]
- return {root,issued,demo,metrics:root?metrics():undefined,history,audit,instances:instances().map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:ports(),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,...x})=>({...x,external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
+ return {root,issued,demo,defaultDomain:root?links.domain('*'):undefined,metrics:root?metrics():undefined,history,audit,instances:instances().map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:ports(),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,...x})=>({...x,external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
  }
  if(test)return {admin,api,meter,one,recordStatus}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})

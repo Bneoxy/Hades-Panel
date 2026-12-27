@@ -8,7 +8,7 @@ fetch_project() {
   mkdir "$work/source"
   tar -xzf "$work/project.tar.gz" --strip-components=1 --no-same-owner -C "$work/source"
   local file
-  for file in install.sh pki.sh runtime.sh settings.mjs check-web upgrade-web.sh panel.mjs subscriptions.mjs instances.mjs index.html hook firewall hades; do
+  for file in install.sh pki.sh runtime.sh settings.mjs check-web upgrade-web.sh panel.mjs subscriptions.mjs instances.mjs index.html vpn.jpg hook firewall hades; do
     [[ -s "$work/source/$file" && ! -L "$work/source/$file" ]] || {
       echo "Incomplete Hades Panel download: $file" >&2
       return 1
