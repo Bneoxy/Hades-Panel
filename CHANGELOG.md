@@ -1,3 +1,7 @@
+# 0.3.0-alpha
+
+Private subscription pages, replacement profiles, encrypted subscription migration, CPU and RAM monitoring and compact customer actions.
+
 # 0.2.0-alpha
 
 Direct IP HTTPS, terminal settings, first-login enrollment and upgrade from the previous web panel.

@@ -5,3 +5,5 @@ POST /api with the raw access key in Authorization and JSON containing action. T
 Administrator actions include save with name, gb, hours, exp (Unix seconds), optional id; renew with id and days; topup with id and gb; toggle, rotate, reset and delete with id; port with proto, port and optional toggle or remove. Zero means unlimited. Save and rotate can return issued exactly once. Never log response bodies.
 
 Production login uses POST /api with Authorization: login and action login, user and password. GET /health reports listener availability. Admin requests then use the returned session in Authorization. Logout revokes the token.
+
+Subscription fragments become sub: tokens in Authorization. Only list and profile are allowed. Admin link, rotateLink and replaceProfile actions use a customer id. exportSubs and importSub support portable migration. Browser encryption happens locally. Metrics are returned only to administrators.

@@ -1,4 +1,4 @@
-# Hades Panel · 0.2.0-alpha
+# Hades Panel · 0.3.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -39,3 +39,14 @@ Read INSTALLATION.md and SECURITY.md before any Linux trial. See DEVELOPMENT_STA
 ## Inbounds
 
 Use Inbounds to add TCP or UDP listeners, start or stop them, and remove secondary listeners. Select an enabled inbound in Customers before downloading a profile. Customer connection badges refresh every five seconds. Unknown means the listener has no recent monitoring data.
+
+## Customer subscriptions
+
+Change the factory administrator password before you share any links. Anyone with administrator access can retrieve customer profiles. Use a stable HTTPS domain and port with trusted TLS before sending links. The installer provisions a self-signed IP certificate only. If using a reverse proxy, preserve the Authorization header, verify the upstream certificate and disable caching.
+
+1. Open the panel at the public address you intend to keep. Under Customers choose Subscription link, then Copy link. The URL uses the current browser origin and a private fragment.
+2. The recipient opens the page in a browser and downloads the latest enabled profile. No panel account is needed. A custom file replaces managed choices on that subscription page only. Choose Use Hades profiles to revert.
+3. To move, use Subscription backup to export an encrypted .hades archive. Import on a new installation, verify the managed profiles and replace any custom files. Matching links or customer keys are skipped. The new server generates fresh managed certificates and uses its own endpoint. Repoint the original domain to the destination and preserve its HTTPS port. Test an existing URL before retiring the old server. An IP-only URL cannot follow an address change.
+4. Customers download and re-import updated files manually. Previously downloaded files are independent of the link. Rotate link invalidates the URL only. Revoke old certificates on the original VPN as needed.
+
+The portable backup includes plan limits, usage counters, disabled status, login hashes and link tokens. It excludes custom uploads, private keys, administrator settings, inbounds and history. It is separate from the full terminal backup. Save the passphrase separately. Imported accounts use managed profiles until replaced. Retry interrupted imports using the same backup.

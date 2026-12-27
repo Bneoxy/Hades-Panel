@@ -1,3 +1,4 @@
+import {hostMonitor,subscriptions} from './subscriptions.mjs'
 import https from 'node:https'
 import {loadSettings,sessions} from './settings.mjs'
 import {available,service} from './instances.mjs'
@@ -27,6 +28,7 @@ function web(tls){
  const pending=new Map(), html=read('index.html')
  process.on('message',({id,result})=>pending.get(id)?.(result))
  const serve=async(req,res)=>{
+ res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
@@ -40,7 +42,7 @@ function web(tls){
  if(count?.minute===minute&&count.n>=12)return res.writeHead(429).end(JSON.stringify({error:'Too many failures. Try again next minute.'}))
  req.setEncoding('utf8')
  let body=''
- for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error()}
+ for await(const chunk of req){body+=chunk;if(body.length>145000)throw Error()}
  const id=token()
  const result=await new Promise(resolve=>{
  const timer=setTimeout(()=>{pending.delete(id);resolve({error:'Timeout'})},30000)
@@ -69,6 +71,7 @@ export function main(test=false){
  if(demo&&!test)console.log('Demo http://127.0.0.1:8787',admin)
  const db=new DatabaseSync(test?":memory:":home+'db')
  db.exec('CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT,secret TEXT,cap INTEGER,hours REAL,exp INTEGER,disabled INTEGER DEFAULT 0,up INTEGER DEFAULT 0,down INTEGER DEFAULT 0,seconds INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,peer TEXT,a INTEGER,b INTEGER,t INTEGER)')
+ const links=subscriptions(db),metrics=hostMonitor()
  const one=id=>db.prepare('SELECT * FROM users WHERE id=?').get(id)
  const template=demo?'proto udp\nremote example.org 1194\n':read(dir+'client-common.txt')
  const primary=+template.match(/^remote \S+ (\d+)/m)[1], proto=template.match(/^proto (\w+)/m)[1]
@@ -138,15 +141,34 @@ export function main(test=false){
  function rsa(...args){run('./easyrsa',['--batch',...args],{cwd:dir+'easy-rsa',timeout:25000,stdio:'ignore'})}
  function api(key,p){
  const root=demo?key===admin:auth.accepted(key)
- const me=root?null:db.prepare('SELECT * FROM users WHERE secret=?').get(hash(key))
+ const subscriber=typeof key==='string'&&key.startsWith('sub:')?links.find(key.slice(4)):null
+ const me=root?null:subscriber||db.prepare('SELECT * FROM users WHERE secret=?').get(hash(key))
  if(!p||typeof p.action!=='string')return {error:'Invalid request'}
  if(!root&&!me)return {error:'Invalid access key'}
+ if(subscriber&&!['list','profile'].includes(p.action))return {error:'Forbidden'}
  const u=root?one(String(p.id)):me
+ if(root&&p.action==='exportSubs')return {records:links.exportAll()}
+ if(root&&p.action==='importSub')return links.restore(p.record,id=>{
+   if(!demo)rsa('--days=3650','build-client-full',id,'nopass')
+ })
+ if(root&&['link','rotateLink','replaceProfile'].includes(p.action)){
+   if(!u)return {error:'Customer unavailable'}
+   if(p.action==='replaceProfile')return links.replace(u.id,p.profile)
+   return {link:links.issue(u.id,p.action==='rotateLink')}
+ }
+ if(subscriber&&p.action==='list'){
+   return {subscription:true,name:u.name,used:u.up+u.down,cap:u.cap,exp:u.exp,limit:reason(u),external:!!links.lookup(u.id)?.replacement,demo,
+     options:instances().filter(x=>x.enabled).map(({proto,port})=>({proto,port}))}
+ }
  if(!root&&!['list','profile','kick'].includes(p.action))return {error:'Forbidden'}
  if(!root&&p.action==='kick')kick(me.id)
  const port=Number(p.port),protocol=p.proto??proto
  const endpoint=instances().find(x=>x.port===port&&x.proto===protocol)
  if(p.action==='profile'){
+ if(subscriber&&!reason(u)){
+  const replacement=links.lookup(u.id)?.replacement
+  if(replacement)return {profile:replacement}
+ }
  if(!u||reason(u)||!endpoint?.enabled||demo)return {error:'Profile unavailable'}
  return {profile:template.replace(/^proto .+$/m,"proto "+(protocol==="tcp"?"tcp-client":"udp")).replace(/^(remote \S+) \d+/m,'$1 '+port)+read(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline')}
  }
@@ -205,6 +227,7 @@ export function main(test=false){
  fs.renameSync(dir+'crl.new',dir+'crl.pem')
  fs.rmSync(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline',{force:true})
  }
+ links.remove(u.id)
  db.prepare('DELETE FROM users WHERE id=?').run(u.id)
  db.prepare('DELETE FROM sessions WHERE id LIKE ?').run(u.id+':%')
  }
@@ -214,7 +237,7 @@ export function main(test=false){
  if(root&&['save','reset','renew','topup','toggle','rotate','kick','delete','port'].includes(p.action))db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.action,u?.id|| (p.action==='port'?protocol+port:'new'))
  const history=db.prepare("SELECT day,sum(up) up,sum(down) down FROM usage WHERE (? OR id=?) GROUP BY day ORDER BY day DESC LIMIT 30").all(+root,me?.id||'')
  const audit=root?db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 30').all():[]
- return {root,issued,demo,history,audit,instances:instances().map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:ports(),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,...x})=>({...x,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
+ return {root,issued,demo,metrics:root?metrics():undefined,history,audit,instances:instances().map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:ports(),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,...x})=>({...x,external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
  }
  if(test)return {admin,api,meter,one,recordStatus}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})

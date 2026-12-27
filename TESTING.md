@@ -11,3 +11,5 @@ Run bash bootstrap-test.sh for offline project extraction and runtime checksum t
 Run bash menu-test.sh for the terminal menu fixtures.
 
 Run node web-test.mjs with OpenSSL on PATH. Stage web upgrade, certificate verification, login, reset and port change on a disposable Linux host.
+
+Run node subscription-test.mjs for isolated migration, backup authentication, metrics, token authorization, rotation, replacement and portal rendering. Verify real OpenVPN re-import on staging.
