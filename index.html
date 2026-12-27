@@ -98,7 +98,7 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <section id=profiles><div class=row><h2>Connection profiles</h2><select id=ports aria-label="Profile inbound"></select></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
 <section id=inbounds hidden><div class=row><h2>OpenVPN listeners</h2><button class=primary id=plus>+ Add inbound</button></div><small>Allow each protocol and port in your VPS firewall. All inbounds share customer limits.</small><div id=routes></div></section>
 <dialog id=inbound><form id=createInbound><h2 id=inboundTitle>Add inbound</h2>
-<label class=endpointField>Protocol<select id=protocol><option value=udp>UDP</option><option value=tcp>TCP</option></select></label>
+<label class=endpointField>Protocol<select id=protocol><option value=tcp>TCP</option><option value=udp>UDP</option></select></label>
 <label class=endpointField>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
 <label>DNS servers<select id=dns><option value="vps">Default VPS DNS</option><option value="1.1.1.1,1.0.0.1">Cloudflare</option><option value="8.8.8.8,8.8.4.4">Google</option><option value="9.9.9.9,149.112.112.112">Quad9</option><option value="208.67.222.222,208.67.220.220">OpenDNS</option><option value="95.85.95.85,2.56.220.2">Gcore</option><option value="94.140.14.14,94.140.15.15">AdGuard DNS</option><option value="custom">Custom IPv4</option></select></label>
 <small id=vpsHint hidden>Use the VPS upstream IPv4 resolvers detected when saving. Private addresses must be reachable through the VPN.</small>

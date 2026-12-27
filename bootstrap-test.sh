@@ -37,7 +37,7 @@ echo 'Bootstrap extraction, runtime selection and checksum rejection passed'
   ip(){ echo '1.1.1.1 via 10.0.0.1 dev eth0 src 9.9.9.9 uid 0'; }
   curl(){ return 1; }
   choose_endpoint <<< ''
-  [[ $host == 9.9.9.9 && $proto == udp ]]
+  [[ $host == 9.9.9.9 && $proto == tcp ]]
   choose_endpoint <<< $'h\nvpn.example.org\nTCP'
   [[ $host == vpn.example.org && $proto == tcp ]]
   ip(){ echo '1.1.1.1 dev eth0 src 10.0.0.1'; }

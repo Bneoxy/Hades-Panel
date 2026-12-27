@@ -1,4 +1,4 @@
-# Hades Panel · 0.10.1-alpha
+# Hades Panel · 0.10.2-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -86,3 +86,5 @@ Activity log > VPN connection log shows the most recent connection and IP reject
 ## OpenVPN settings
 
 Hades uses Nyr-style TCP or UDP, verb 3, UDP exit notifications, local IPv4 binding and source NAT from the default route. Without an IPv4 source it falls back to wildcard binding and masquerading. When a global IPv6 source route exists, Hades enables IPv6 forwarding, IPv6 source NAT and one routed tunnel prefix per inbound. Hades retains its named interfaces, management socket, access hooks, host filtering and duplicate-cn for connection limits. OpenVPN pool persistence is incompatible with duplicate-cn. Client certificates retain stable internal IDs. Test both address families on staging before deployment.
+
+TCP is the default for new installs and listeners. Managed TCP servers enable tcp-nodelay and push the socket flag to clients when they connect. This targets small-packet latency. It does not guarantee faster bulk transfers. Existing inbound protocols remain unchanged.

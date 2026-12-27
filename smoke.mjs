@@ -233,3 +233,13 @@ assert.ok(managedConfig(generated,old))
 assert.ok(!managedConfig(previousBody+'custom\n',dual))
 assert.match(html,/select id=dns><option value="vps">Default VPS DNS/)
 console.log('Nyr listener defaults, IPv6 subnets and legacy configuration checks passed')
+
+const tcpConfig={...dual,proto:'tcp'}
+const tcpBody=config(tcpConfig)
+assert.match(tcpBody,/proto tcp\ntcp-nodelay\ndev /)
+assert.doesNotMatch(generated,/tcp-nodelay/)
+const priorTcp=tcpBody.replace('tcp-nodelay\n','')
+assert.ok(managedConfig(priorTcp,tcpConfig))
+assert.ok(!managedConfig(priorTcp+'custom\n',tcpConfig))
+assert.match(html,/select id=protocol><option value=tcp>/)
+console.log('TCP latency flag, default and config upgrade checks passed')

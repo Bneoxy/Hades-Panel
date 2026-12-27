@@ -1,3 +1,7 @@
+# 0.10.2-alpha
+
+Default new installs and listeners to TCP. Enable tcp-nodelay for managed TCP servers and push it to clients on connection. Existing protocols and downloaded profiles stay unchanged.
+
 # 0.10.1-alpha
 
 Batch OpenVPN accounting per status report, reuse SQLite statements and avoid per-client dashboard queries. Disconnect hooks send final counters without waiting for a reply. New sessions still require approval.

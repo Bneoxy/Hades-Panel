@@ -75,10 +75,10 @@ choose_endpoint() {
     echo 'Automatic detection failed.'
     manual_host
   fi
-  while read -rp 'Protocol [udp/tcp, Enter = udp, h = change host]: ' proto; do
+  while read -rp 'Protocol [tcp/udp, Enter = tcp, h = change host]: ' proto; do
     case "${proto,,}" in
       h) manual_host ;;
-      udp|tcp|'') proto=${proto:-udp}; proto=${proto,,}; return 0 ;;
+      udp|tcp|'') proto=${proto:-tcp}; proto=${proto,,}; return 0 ;;
       *) echo 'Choose udp, tcp or h.' ;;
     esac
   done
