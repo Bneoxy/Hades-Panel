@@ -16,3 +16,5 @@ Automatic endpoint discovery uses local routing, bounded HTTPS fallback and a ma
 Direct IP HTTPS with a self-signed certificate, username and password login, configurable port and username, and a web upgrade are implemented. Offline login, IP certificate, named-pipe TLS handshake and menu tests passed. Real Linux upgrade, firewall and browser sign-in are unverified.
 
 Default admin / admin login works without a private code. Custom passwords and usernames remain configurable from the CLI.
+
+Moved listener management to the admin Inbounds tab. Connection badges appear in Customers. Simulated OpenVPN status and DOM checks cover entry, exit, stopped listeners and role visibility. Live VPS testing is pending.

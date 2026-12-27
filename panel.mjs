@@ -122,7 +122,9 @@ export function main(test=false){
  })
  }).listen(runtime+'events',()=>{fs.chownSync(runtime+'events',+run('id',['-u','nobody']),0);fs.chmodSync(runtime+'events',0o600)})
  for(const x of instances())if(x.enabled)try{service(x,'start')}catch{console.error('Failed to start instance',x.slot)}
- setInterval(()=>instances().filter(x=>x.enabled).forEach(({slot})=>control(slot,'status 3',data=>{
+ setInterval(()=>instances().filter(x=>x.enabled).forEach(({slot})=>control(slot,'status 3',data=>recordStatus(slot,data))),3000)
+ }
+ function recordStatus(slot,data){
  const active=new Set()
  for(const line of data.split('\n')){
  const [kind,id,peer,,,a,b,,start]=line.split('\t')
@@ -132,7 +134,6 @@ export function main(test=false){
  if(reason(one(id)))kick(id)
  }
  seen.set(slot,active);last.set(slot,now())
- })),3000)
  }
  function rsa(...args){run('./easyrsa',['--batch',...args],{cwd:dir+'easy-rsa',timeout:25000,stdio:'ignore'})}
  function api(key,p){
@@ -215,7 +216,7 @@ export function main(test=false){
  const audit=root?db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 30').all():[]
  return {root,issued,demo,history,audit,instances:instances().map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:ports(),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,...x})=>({...x,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
  }
- if(test)return {admin,api,meter,one}
+ if(test)return {admin,api,meter,one,recordStatus}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
  child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port}:false)
  child.on('exit',()=>process.exit(1))

@@ -20,11 +20,24 @@ nav button.active{background:#40191f;color:#ff9199}#search{max-width:260px;margi
 #login{border-top:2px solid #dc2626}#login button{width:100%;padding:12px}
 #list{padding:10px 15px}tr:hover{background:#1b1b21}
 @media(min-width:1050px){nav{position:absolute;left:0;top:80px;width:185px;padding:22px 10px;display:grid}nav button{text-align:left;padding:13px}#app{margin-left:145px}}
+[hidden]{display:none!important}
+.badge{display:inline-flex;align-items:center;gap:7px;border-radius:20px;padding:4px 10px;background:#28282f;color:#c2c2ce;font-size:13px;font-weight:600}
+.badge:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.badge.Online,.badge.Running{background:#123527;color:#66e8a6}
+.badge.Unknown{background:#3a2a14;color:#ffcb78}
+#inbounds{overflow:auto}#protocol{display:block;width:100%;margin:6px 0 16px}
+#inbounds td:last-child,#inbounds th:last-child{text-align:right}
 </style>
 <header><b class=logo>H</b><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Logout</button></header>
 <main><section id=login><h1>Welcome back</h1><form id=auth><label>Admin username (leave blank for customer key)<input id=username autocomplete=username></label><label>Password or customer key<input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form></section>
-<div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Live connections</button><button>Traffic</button><button>Activity log</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><div class=row id=stats></div>
-<section><div class=row><h2>Connection profiles</h2><select id=ports></select><button id=plus>New instance</button><button id=switch>Stop</button><button id=minus>Remove</button></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
+<div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Inbounds</button><button>Traffic</button><button>Activity log</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><div class=row id=stats></div>
+<section id=profiles><div class=row><h2>Connection profiles</h2><select id=ports aria-label="Profile inbound"></select></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
+<section id=inbounds hidden><div class=row><h2>OpenVPN listeners</h2><button class=primary id=plus>+ Add inbound</button></div><small>Allow each protocol and port in your VPS firewall. All inbounds share customer limits.</small><div id=routes></div></section>
+<dialog id=inbound><form id=createInbound><h2>Add inbound</h2>
+<label>Protocol<select id=protocol><option value=udp>UDP</option><option value=tcp>TCP</option></select></label>
+<label>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
+<p id=inboundError class=warn role=alert></p>
+<button type=button id=cancelInbound>Cancel</button><button class=primary>Add inbound</button></form></dialog>
 <section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
 <dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><label>Total data in GB · 0 for unlimited<input type=number min=0 step=0.001 required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=0.01 required id=hours></label><label>Expires at your local time · optional<input type=datetime-local id=exp></label><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
 <dialog id=issued><h2>Customer access key</h2><p>Share privately. This key is shown once and allows VPN profile downloads.</p><code id=secret></code><p><button id=closeKey>Done</button></p></dialog>
@@ -63,12 +76,25 @@ async function api(action='list',fields={}){
 }
 function render(){
  const {root,instances,demo}=data
- const users=data.users.filter(x=>(!root||x.name.toLowerCase().includes($('search').value.toLowerCase()))&&(view!==1||x.status==='Online'))
+ const users=data.users.filter(x=>!root||x.name.toLowerCase().includes($('search').value.toLowerCase()))
+ if(!root&&view===1)view=0
+ $('tabs').children[1].hidden=!root
+ $('inbounds').hidden=view!==1
+ $('profiles').hidden=view!==0
+ $('add').hidden=!root||view!==0
+ $('stats').hidden=view===1
+ if(view===1){
+  $('routes').innerHTML='<table><thead><tr><th>Inbound</th><th>Protocol</th><th>Port</th><th>VPN subnet</th><th>Status</th><th>Online</th><th>Actions</th></tr></thead><tbody>'+instances.map(x=>{
+    const connected=data.users.filter(u=>u.connections.includes(x.proto+'/'+x.port)).length
+    const action=(a,label)=>'<button data-slot="'+x.slot+'" data-op="'+a+'">'+label+'</button>'
+    return '<tr><td>'+(x.slot===8?'Primary':'Inbound '+x.slot)+'</td><td>'+x.proto.toUpperCase()+'</td><td>'+x.port+'</td><td>10.'+x.slot+'.0.0/24</td><td><span class="badge '+x.health+'">'+x.health+'</span></td><td>'+(x.health==='Unknown'?'&mdash;':connected)+'</td><td>'+action('toggle',x.enabled?'Stop':'Start')+(x.slot===8?'':action('remove','Remove'))+'</td></tr>'
+  }).join('')+'</tbody></table>'
+ }
  $('tabs').lastElementChild.hidden=!root
  $('tabs').firstElementChild.textContent=root?'Customers':'My VPN'
  $('heading').textContent=$('tabs').children[view].textContent
- $('search').hidden=!root||view>1
- $('list').hidden=view>1
+ $('search').hidden=!root||view!==0
+ $('list').hidden=view!==0
  $('history').hidden=view<2
  if(view===2){
  const max=Math.max(1,...data.history.map(x=>x.up+x.down))
@@ -79,16 +105,16 @@ function render(){
  $('login').hidden=true;$('app').hidden=$('logout').hidden=false
  $('role').textContent=(demo?'Demo · ':'')+(root?'Administrator':'Customer')
  
- for(const id of ['add','plus','minus','switch'])$(id).hidden=!root
  const current=+$('ports').value
- $('ports').innerHTML=instances.map(x=>'<option value="'+x.slot+'">'+x.proto.toUpperCase()+' / '+x.port+' · '+x.health+'</option>').join('')
- if(instances.some(x=>x.slot===current))$('ports').value=current
- $('ports').onchange=()=>{$('minus').disabled=endpoint().slot===8;$('switch').textContent=endpoint().enabled?'Stop':'Start'};$('ports').onchange()
+ const enabled=instances.filter(x=>x.enabled)
+ $('ports').innerHTML=enabled.map(x=>'<option value="'+x.slot+'">'+x.proto.toUpperCase()+' / '+x.port+' - '+x.health+'</option>').join('')||'<option>No enabled inbounds</option>'
+ $('ports').disabled=!enabled.length
+ if(enabled.some(x=>x.slot===current))$('ports').value=current
  const sum=k=>size(users.reduce((a,x)=>a+x[k],0))
  $('stats').innerHTML=[[root?'Customers':'Connection',root?users.length:data.users[0].status],['Online',users.filter(x=>x.status==='Online').length],['Uploaded',sum('up')],['Downloaded',sum('down')]].map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('')
  $('list').innerHTML=users.length?'<table><thead><tr><th>Customer</th><th>Connection</th><th>Data used / plan</th><th>Hours / expiry</th><th>Actions</th></tr></thead><tbody>'+users.map(u=>{
  const btn=(a,t)=>'<button data-id="'+u.id+'" data-action="'+a+'">'+t+'</button>'
- return '<tr><td><strong>'+esc(u.name)+'</strong><small class=warn>'+u.limit+'</small></td><td class="'+u.status+'">● '+u.status+'<small>'+u.connections.join(', ')+'</small></td><td>'+size(u.up+u.down)+' / '+(u.cap?size(u.cap):'∞')+(u.cap?'<progress max="'+u.cap+'" value="'+(u.up+u.down)+'"></progress>':'')+'<small>↑ '+size(u.up)+' ↓ '+size(u.down)+'</small></td><td>'+(u.seconds/3600).toFixed(2)+' / '+(u.hours||'∞')+' h<small>'+(u.exp?new Date(u.exp*1000).toLocaleString():'No expiry')+'</small></td><td>'+(!u.limit&&!demo?btn('profile','Download .ovpn'):'')+(root?btn('edit','Edit')+btn('renew','Renew')+btn('topup','+ GB')+btn('toggle',u.disabled?'Enable':'Disable')+'<br>'+btn('rotate','New key')+btn('reset','Reset usage')+btn('kick','Disconnect')+btn('delete','Delete'):btn('kick','Disconnect'))+'</td></tr>'
+ return '<tr><td><strong>'+esc(u.name)+'</strong><small class=warn>'+u.limit+'</small></td><td><span class="badge '+u.status+'">'+u.status+'</span><small>'+u.connections.join(', ')+'</small></td><td>'+size(u.up+u.down)+' / '+(u.cap?size(u.cap):'∞')+(u.cap?'<progress max="'+u.cap+'" value="'+(u.up+u.down)+'"></progress>':'')+'<small>↑ '+size(u.up)+' ↓ '+size(u.down)+'</small></td><td>'+(u.seconds/3600).toFixed(2)+' / '+(u.hours||'∞')+' h<small>'+(u.exp?new Date(u.exp*1000).toLocaleString():'No expiry')+'</small></td><td>'+(!u.limit&&!demo&&enabled.length?btn('profile','Download .ovpn'):'')+(root?btn('edit','Edit')+btn('renew','Renew')+btn('topup','+ GB')+btn('toggle',u.disabled?'Enable':'Disable')+'<br>'+btn('rotate','New key')+btn('reset','Reset usage')+btn('kick','Disconnect')+btn('delete','Delete'):btn('kick','Disconnect'))+'</td></tr>'
  }).join('')+'</tbody></table>':'No customers in this view.'
 }
 function edit(u={}){
@@ -105,9 +131,19 @@ $('plan').onsubmit=async e=>{e.preventDefault();if(await api('save',{id:editing,
 function endpoint(){return data.instances.find(x=>x.slot===+$('ports').value)}
 $('tabs').onclick=e=>{if(e.target.tagName!=='BUTTON')return;view=[...$('tabs').children].indexOf(e.target);for(const b of $('tabs').children)b.classList.toggle('active',b===e.target);render()}
 $('search').oninput=()=>render()
-$('plus').onclick=()=>{const proto=prompt('Protocol (udp or tcp)','udp')?.toLowerCase();if(!proto)return;const port=prompt('Unused port (1–65535)');if(port)api('port',{port,proto})}
-$('minus').onclick=()=>{if(confirm('Remove this instance for all customers?'))api('port',{...endpoint(),remove:true})}
-$('switch').onclick=()=>{if(confirm($('switch').textContent+' this instance?'))api('port',{...endpoint(),toggle:true})}
+$('plus').onclick=()=>{$('inboundError').textContent='';$('createInbound').reset();$('inbound').showModal()}
+$('cancelInbound').onclick=()=>$('inbound').close()
+$('createInbound').onsubmit=async e=>{
+ e.preventDefault()
+ if(await api('port',{proto:$('protocol').value,port:+$('portNumber').value}))$('inbound').close()
+ else $('inboundError').textContent=$('error').textContent||'Please retry.'
+}
+$('routes').onclick=e=>{
+ const {slot,op}=e.target.dataset
+ const x=data.instances.find(i=>i.slot===Number(slot))
+ if(!x||!op||!data.root)return
+ if(confirm(e.target.textContent+' '+x.proto.toUpperCase()+' / '+x.port+' for all customers?'))api('port',{port:x.port,proto:x.proto,[op]:true})
+}
 $('list').onclick=e=>{
  const {id,action}=e.target.dataset;if(!action)return
  const u=data.users.find(x=>x.id===id)
@@ -116,5 +152,5 @@ $('list').onclick=e=>{
  if(action==='edit')return edit(u)
  if(action==='profile'||confirm(e.target.textContent+' — '+u.name+'?'))api(action,{id,...endpoint()})
 }
-setInterval(()=>{if(data&&!document.hidden&&!$('edit').open&&!$('issued').open)api()},5000)
+setInterval(()=>{if(data&&!document.hidden&&!$('edit').open&&!$('issued').open&&!$('inbound').open)api()},5000)
 </script></html>

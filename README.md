@@ -35,3 +35,7 @@ Open http://127.0.0.1:8787 and paste the admin key printed in your terminal. Kee
 Create a capped subscription with an expiry, add TCP 1194 next to UDP 1194, edit the allowance, suspend and enable the customer, renew, reset and inspect the activity log. Customers can see their usage and disconnect themselves. Download requires real OpenVPN provisioning.
 
 Read INSTALLATION.md and SECURITY.md before any Linux trial. See DEVELOPMENT_STATUS.md for gaps.
+
+## Inbounds
+
+Use Inbounds to add TCP or UDP listeners, start or stop them, and remove secondary listeners. Select an enabled inbound in Customers before downloading a profile. Customer connection badges refresh every five seconds. Unknown means the listener has no recent monitoring data.
