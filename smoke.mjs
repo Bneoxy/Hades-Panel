@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {main,reason} from './panel.mjs'
-import {config} from './instances.mjs'
+import {config,rebind} from './instances.mjs'
 const {admin,api,meter,one,recordStatus}=main(true)
 const call=(action,args={})=>api(admin,{action,...args})
 const a=call('save',{name:'Sam',gb:1,hours:10,exp:0})
@@ -78,6 +78,7 @@ vm.runInContext("view=2;render()",context)
 assert.match(ids.get('history').innerHTML,/Daily traffic/)
 console.log('Instance, concurrent usage, history, renewal and simulated DOM checks passed')
 
+const handlers=[ids.get('list').onclick,ids.get('plan').onsubmit]
 for(const path of ['/client','/dashboard','/clients']){
  const ctx=vm.createContext({document:context.document,location:{pathname:path,hash:''},window:{addEventListener(){}},setInterval(){}})
  vm.runInContext(html.split('<script>')[1].split('</script>')[0],ctx)
@@ -127,3 +128,33 @@ vm.runInContext("data=result;edit(data.users.find(x=>x.name==='Scoped'))",contex
 assert.match(ids.get('choices').innerHTML,/tcp:443" checked/)
 assert.doesNotMatch(ids.get('choices').innerHTML,/udp:1194" checked/)
 console.log('Client create, selection, editing and access checks passed')
+
+;[ids.get('list').onclick,ids.get('plan').onsubmit]=handlers
+context.fetch=async(_,options)=>({json:async()=>sim.api(sim.admin,JSON.parse(options.body))})
+context.confirm=()=>true
+ids.get('edit').close=()=>{}
+ids.get('list').onclick({target:{dataset:{id:scopedId,action:'edit'}}})
+ids.get('customer').value='Edited'
+ids.get('choices').querySelectorAll=()=>[{value:'udp:1194'}]
+await ids.get('plan').onsubmit({preventDefault(){}})
+assert.equal(sim.one(scopedId).name,'Edited')
+const change={editInbound:true,slot:8,previousProto:'udp',previousPort:1194,proto:'tcp',port:8443,tunnel:'vpn.example.org'}
+assert.ok(adminCall('port',{...change,port:443}).error)
+const changed=adminCall('port',change)
+assert.deepEqual(changed.users.find(x=>x.id===scopedId).inbounds,['tcp:8443'])
+assert.equal(changed.instances[0].tunnel,change.tunnel)
+assert.ok(adminCall('port',change).error)
+ids.get('list').onclick({target:{dataset:{id:scopedId,action:'delete'},textContent:'Remove'}})
+await new Promise(resolve=>setImmediate(resolve))
+assert.ok(!sim.one(scopedId))
+const old={slot:8,proto:'udp',port:1194,enabled:1}
+let body=config(old)
+const io={existsSync:()=>true,readFileSync:()=>body,writeFileSync:(_,v)=>{body=v}}
+const ops=[]
+assert.throws(()=>rebind(old,change,()=>assert.fail(),io,(x,op)=>{
+ ops.push(op+x.port)
+ if(x===change&&op==='start')throw Error('failed')
+},()=>''),/restored/)
+assert.equal(body,config(old))
+assert.deepEqual(ops,['stop1194','start8443','stop8443','start1194'])
+console.log('Client edit and removal, primary reassignment and simulated rollback passed')

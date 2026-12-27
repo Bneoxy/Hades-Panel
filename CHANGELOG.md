@@ -1,3 +1,7 @@
+# 0.6.1-alpha
+
+Edit Primary and additional endpoints while retaining client assignments. Expose client actions beside names and fix removal. Export one unencrypted web backup without prompts. Keep encrypted import compatibility.
+
 # 0.6.0-alpha
 
 Client inbound assignments, access checks, encrypted inbound and client export, destination recreation and endpoint mapping.

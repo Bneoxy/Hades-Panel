@@ -63,3 +63,25 @@ export function service(x,op){
   if(op==='remove')fs.rmSync(path,{force:true})
  }
 }
+
+export function rebind(old,next,commit,io=fs,apply=service,exec=run){
+ const path='/etc/openvpn/server/hades'+old.slot+'.conf'
+ const previous=io.existsSync(path)?io.readFileSync(path,'utf8'):null
+ if(previous!==null&&previous!==config(old)&&previous!==config(old).replace('duplicate-cn\n',''))throw Error('Configuration conflict')
+ if(exec('ss','-Hln'+next.proto[0],'sport = :'+next.port).trim())throw Error('Port busy')
+ let starting=false
+ try{
+  if(old.enabled)apply(old,'stop')
+  io.writeFileSync(path,config(next),{mode:0o600})
+  if(old.enabled){starting=true;apply(next,'start')}
+  commit()
+ }catch(err){
+  try{
+   if(starting)apply(next,'stop')
+   if(previous===null)io.rmSync(path,{force:true})
+   else io.writeFileSync(path,previous)
+   if(old.enabled)apply(old,'start')
+  }catch{throw Error('Rollback failed. Check OpenVPN service and firewall.')}
+  throw Error('Could not apply endpoint. Previous settings restored.')
+ }
+}

@@ -1,4 +1,4 @@
-# 0.6.0-alpha · integration pending
+# 0.6.1-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -26,3 +26,5 @@ Dashboard, client management and client key login are on separate routes. Domain
 Inbound domain migration and per-client admission tests passed with simulated peers. Real Linux session and upgrade tests remain pending.
 
 Verified per-client selection and v2 portable migration in two simulated databases with different slots. Live VPS restore and generated certificates still require staging.
+
+Simulated client edit and removal, endpoint reassignment, rollback, single-file web export and both backup formats covered locally. Systemd and firewall changes need live verification.

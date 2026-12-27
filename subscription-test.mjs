@@ -79,6 +79,16 @@ vm.runInContext(script,context)
 const encrypt=context.cryptBackup
 const encoded=new TextEncoder().encode(JSON.stringify(backup))
 const blob=await encrypt('demo-test-password',encoded)
+let downloaded,clicks=0
+context.URL={createObjectURL:b=>{downloaded=b;return 'blob:test'}}
+context.document.createElement=()=>({click(){clicks++}})
+context.setTimeout=()=>{}
+context.fetch=async()=>({ok:true,json:async()=>backup})
+await ids.get('exportSubs').onclick()
+assert.equal(clicks,1)
+assert.deepEqual(JSON.parse(await downloaded.text()),backup)
+assert.equal((await context.decodeBackup(downloaded,'')).records.length,records.length)
+assert.equal((await context.decodeBackup(blob,'demo-test-password')).records.length,records.length)
 const bytes=new Uint8Array(await blob.arrayBuffer())
 const plain=await encrypt('demo-test-password',bytes,true)
 await assert.rejects(encrypt('incorrect-password',bytes,true))

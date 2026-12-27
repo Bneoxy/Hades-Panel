@@ -1,7 +1,7 @@
 import {hostMonitor,subscriptions,managedProfile,domainName,initInboundDomains} from './subscriptions.mjs'
 import https from 'node:https'
 import {loadSettings,sessions} from './settings.mjs'
-import {available,service} from './instances.mjs'
+import {available,service,rebind} from './instances.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
 import http from 'node:http'
@@ -81,8 +81,8 @@ export function main(test=false){
    db.exec('ALTER TABLE users ADD COLUMN inboundKeys TEXT')
  const links=subscriptions(db),metrics=hostMonitor()
  const one=id=>db.prepare('SELECT * FROM users WHERE id=?').get(id)
- const template=demo?'proto udp\nremote example.org 1194\n':read(dir+'client-common.txt')
- const primary=+template.match(/^remote \S+ (\d+)/m)[1], proto=template.match(/^proto (\w+)/m)[1]
+ let template=demo?'proto udp\nremote example.org 1194\n':read(dir+'client-common.txt')
+ const primary=+template.match(/^remote \S+ (\d+)/m)[1]; let proto=template.match(/^proto (\w+)/m)[1]
  db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS instances(slot INTEGER PRIMARY KEY,proto TEXT,port INTEGER,enabled INTEGER DEFAULT 1,UNIQUE(proto,port)); CREATE TABLE IF NOT EXISTS usage(day TEXT,id TEXT,up INTEGER,down INTEGER,seconds INTEGER,PRIMARY KEY(day,id));CREATE TABLE IF NOT EXISTS audit(at INTEGER,action TEXT,target TEXT);PRAGMA user_version=1")
  db.prepare('INSERT OR IGNORE INTO instances VALUES(8,?,?,1)').run(proto,primary)
  initInboundDomains(db)
@@ -229,7 +229,38 @@ export function main(test=false){
  try{tunnel=domainName(p.tunnel??'')}catch{return {error:'Enter a hostname only, such as vpn.example.com, or leave blank.'}}
  if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
  if(p.remove&&endpoint&&db.prepare('SELECT inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all().some(row=>allowed(row,endpoint)))return {error:'Reassign clients using this inbound before removing it.'}
- if(p.editDomain){
+ if(p.editInbound){
+ const old=instances().find(x=>x.slot===p.slot)
+ if(!old||old.proto!==p.previousProto||old.port!==p.previousPort)return {error:'Inbound changed. Refresh and retry.'}
+ if(endpoint&&endpoint.slot!==old.slot)return {error:'Endpoint exists'}
+ if(endpoint)setHost(old.slot,tunnel)
+ else{
+ const next={...old,proto:protocol,port}
+ const updated=template.replace(/^proto .+$/m,'proto '+protocol).replace(/^(remote \S+) \d+/m,'$1 '+port)
+ const primaryEdit=old.slot===8
+ const commit=()=>{
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   db.prepare('UPDATE instances SET proto=?,port=? WHERE slot=?').run(protocol,port,old.slot)
+   for(const row of db.prepare('SELECT id,inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all()){
+    const keys=assignments(row)
+    if(keys.includes(endpointKey(old)))db.prepare('UPDATE users SET inboundKeys=? WHERE id=?').run(JSON.stringify(keys.map(k=>k===endpointKey(old)?endpointKey(next):k)),row.id)
+   }
+   setHost(old.slot,tunnel)
+   if(primaryEdit&&!demo)fs.writeFileSync(dir+'client-common.txt',updated)
+   db.exec('COMMIT')
+  }catch(err){
+   db.exec('ROLLBACK')
+   if(primaryEdit&&!demo)fs.writeFileSync(dir+'client-common.txt',template)
+   throw err
+  }
+ }
+ try{if(demo)commit();else rebind(old,next,commit)}catch(err){return {error:err.message}}
+ if(primaryEdit){template=updated;proto=protocol}
+ for(const [sid,x] of activePeers)if(x.slot===old.slot)activePeers.delete(sid)
+ seen.delete(old.slot);last.delete(old.slot)
+ }
+ }else if(p.editDomain){
  if(!endpoint||p.slot!==endpoint.slot||typeof p.tunnel!=='string')return {error:'Inbound unavailable. Refresh and retry.'}
  setHost(endpoint.slot,tunnel)
  }else if(p.remove||p.toggle){
