@@ -28,3 +28,5 @@ Inbound domain migration and per-client admission tests passed with simulated pe
 Verified per-client selection and v2 portable migration in two simulated databases with different slots. Live VPS restore and generated certificates still require staging.
 
 Simulated client edit and removal, endpoint reassignment, rollback, single-file web export and both backup formats covered locally. Systemd and firewall changes need live verification.
+
+Managed profiles use Nyr protocol spelling and comment filtering. Synthetic TCP and UDP tests compare the entire file before and after a domain override.

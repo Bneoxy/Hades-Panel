@@ -36,7 +36,7 @@ assert.equal(sub('domain',{id,host:'vpn.example.org'}).error,'Forbidden')
 assert.ok(admin(src,'domain',{id,host:'vpn.test:99'}).error)
 const demo='client\nproto udp\nremote 192.0.2.1 1194\n'
 assert.equal(managedProfile(demo,'udp',1194,''),demo)
-assert.equal(managedProfile(demo,'tcp',443,'edge.example.org'),'client\nproto tcp-client\nremote edge.example.org 443\n')
+assert.equal(managedProfile(demo,'tcp',443,'edge.example.org'),'client\nproto tcp\nremote edge.example.org 443\n')
 const inline='<cert>\r\nremote secret.test 1194\r\n</cert>\r\n'
 assert.equal(remoteHost('remote 192.0.2.1 1194 tcp\r\n'+inline,'edge.example.org'),'remote edge.example.org 1194 tcp\r\n'+inline)
 const change={proto:'udp',port:1194,slot:8,editDomain:true}
@@ -154,3 +154,15 @@ initInboundDomains(legacy)
 assert.equal(legacy.prepare("SELECT COUNT(*) AS n FROM inbound_domains WHERE host<>''").get().n,0)
 legacy.close()
 console.log('Inbound domain migration and clearing passed')
+
+{
+const header='client\ndev tun\nproto tcp\nremote 192.0.2.1 1443\nresolv-retry infinite\nnobind\npersist-key\npersist-tun\nremote-cert-tls server\nauth SHA512\nignore-unknown-option block-outside-dns\nverb 3\n'
+const blocks='\n<cert>\nCertificate:\n    Data:\nTEST\n</cert>\n\n<key>\nKEY\n</key>\n\n<ca>\nCA\n</ca>\n\n<tls-crypt>\nSTATIC\n</tls-crypt>\n'
+const inline='# Easy-RSA Inline file\n# fingerprint\n'+blocks.replace('STATIC','# Easy-RSA TLS-CRYPT Key\n#\nSTATIC')
+for(const protocol of ['tcp','udp']){
+ const original=managedProfile(header,protocol,1443,'',inline)
+ assert.equal(original,header.replace('proto tcp','proto '+protocol)+blocks)
+ assert.equal(managedProfile(header,protocol,1443,'edge.example.org',inline),original.replace('192.0.2.1','edge.example.org'))
+}
+console.log('Nyr formatting and byte-for-byte domain-only changes passed')
+}

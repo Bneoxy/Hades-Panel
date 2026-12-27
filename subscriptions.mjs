@@ -93,10 +93,10 @@ export function remoteHost(profile,value){
   }).join('')
 }
 
-export function managedProfile(template,protocol,port,host){
-  const client=template.replace(/^proto .+$/m,'proto '+(protocol==='tcp'?'tcp-client':'udp'))
+export function managedProfile(template,protocol,port,host,inline=''){
+  const client=template.replace(/^proto .+$/m,'proto '+protocol)
     .replace(/^(remote \S+) \d+/m,(_,remote)=>remote+' '+port)
-  return remoteHost(client,host)
+  return (remoteHost(client,host)+inline).replace(/^#[^\n]*(?:\n|$)/gm,'')
 }
 
 export function subscriptions(db){

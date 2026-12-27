@@ -220,7 +220,7 @@ export function main(test=false){
   if(replacement)return {profile:replacement}
  }
  if(!u||reason(u)||!endpoint?.enabled||!allowed(u,endpoint)||demo)return {error:'Profile unavailable'}
- return {profile:managedProfile(template,protocol,port,endpoint.tunnel)+read(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline')}
+ return {profile:managedProfile(template,protocol,port,endpoint.tunnel,read(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline'))}
  }
  let issued
  if(root&&p.action==='domain')return {error:'Use inbound settings'}
