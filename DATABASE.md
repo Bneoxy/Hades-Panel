@@ -1,0 +1,3 @@
+# SQLite schema v1
+
+Production /var/lib/hades/db. Demo demo-data/db. WAL enabled. users stores the certificate common name as id, hashed portal secret, display name, limits and current counters. sessions stores per-user per-slot peer and cumulative counter snapshots. usage keeps daily UTC deltas independent of manual reset. instances stores protocol, port, slot and enabled state. audit keeps a subset of administrator mutations. Usage and audit records persist after account deletion. Plan retention before production.

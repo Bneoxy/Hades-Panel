@@ -1,0 +1,5 @@
+# Validation
+
+Run node test.mjs and node smoke.mjs. Run bash -n separately on install.sh, pki.sh, firewall and hades. The DOM check uses simulated elements. It does not launch a browser.
+
+Before release test fresh install and reboot on every supported OS. Check service logs and socket permissions. Sign in with two different customer accounts. Verify isolation, profile import, UDP and TCP on the same numeric port, simultaneous transfers with known byte counts, expiry while connected, reconnect denial, CRL reload and renewal. Kill and restart services mid-transfer. Measure lost bytes, overshoot, latency and resource usage. Confirm unrelated ports and routes are unchanged. Restore into an isolated VM before trusting any backup.

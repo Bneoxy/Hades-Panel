@@ -1,0 +1,71 @@
+#!/bin/bash
+# Based on Nyr/openvpn-install, Copyright (c) 2013 Nyr, MIT. See LICENSE.txt.
+set -euo pipefail
+cd "$(dirname "$0")"
+base=$PWD
+[[ $EUID == 0 && -f /etc/debian_version && -c /dev/net/tun && -d /run/systemd/system ]] || { echo "Requires root, Debian/Ubuntu, TUN and systemd"; exit 1; }
+[[ ! -e /var/lib/hades && ! -e /opt/hades && ! -e /usr/local/bin/hades && ! -e /etc/openvpn/server/easy-rsa ]] || { echo "Existing installation detected"; exit 1; }
+if compgen -G '/etc/openvpn/server/*.conf' >/dev/null; then echo 'Use a fresh VPS'; exit 1; fi
+/usr/bin/node -e 'if(parseInt(process.versions.node)<24)process.exit(1); require("node:sqlite")' || { echo "Install Node 24+ at /usr/bin/node"; exit 1; }
+read -rp 'Public IPv4 or hostname: ' host
+[[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 1
+read -rp 'Protocol [udp/tcp, default udp]: ' proto
+proto=${proto:-udp}
+[[ $proto == udp || $proto == tcp ]]
+read -rp 'Port [1194]: ' port
+port=${port:-1194}
+[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 && $port != 8787 ]]
+apt-get update
+apt-get install -y --no-install-recommends openvpn curl openssl ca-certificates iptables python3 iproute2
+[[ -z $(ss -Hln"${proto:0:1}" "sport = :$port") && -z $(ss -Hlnt 'sport = :8787') ]] || { echo 'Port busy'; exit 1; }
+[[ -z $(ip -4 route show match 10.8.0.0/24 | grep -v '^default') && -z $(ip -4 route show root 10.8.0.0/24) ]] || { echo "Subnet conflict"; exit 1; }
+archive=$(mktemp)
+trap 'rm -f "$archive"' EXIT
+curl -fsSL https://github.com/OpenVPN/easy-rsa/releases/download/v3.2.7/EasyRSA-3.2.7.tgz -o "$archive"
+echo "308743bc9fe871b902d47dbe98d749daff3a05b27531684f02625ce7208d4598  $archive" | sha256sum -c -
+install -d -m 700 /etc/openvpn/server/easy-rsa /var/lib/hades
+tar xzf "$archive" -C /etc/openvpn/server/easy-rsa --strip-components 1 --no-same-owner
+cd /etc/openvpn/server/easy-rsa
+source "$base/pki.sh"
+cd ..
+cat >client-common.txt <<EOF
+client
+dev tun
+proto $proto
+remote $host $port
+resolv-retry infinite
+nobind
+persist-key
+persist-tun
+remote-cert-tls server
+auth SHA512
+ignore-unknown-option block-outside-dns
+verb 3
+EOF
+useradd --system --no-create-home --shell /usr/sbin/nologin hadesweb
+install -d /opt/hades
+install -m 755 "$base"/{firewall,hook} /opt/hades/
+install -m 644 "$base"/{panel.mjs,instances.mjs,index.html} /opt/hades/
+install -m 755 "$base/hades" /usr/local/bin/hades
+echo 'net.ipv4.ip_forward=1' >/etc/sysctl.d/90-hades.conf
+sysctl -p /etc/sysctl.d/90-hades.conf
+cat >/etc/systemd/system/hades.service <<'EOF'
+[Unit]
+After=network.target
+[Service]
+WorkingDirectory=/opt/hades
+RuntimeDirectory=hades
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/node panel.mjs
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --now hades
+sleep 4
+systemctl is-active hades openvpn-server@hades8
+echo 'Save your admin key privately'
+cat /var/lib/hades/admin
+echo 'Access via SSH tunnel to 127.0.0.1:8787'

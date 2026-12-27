@@ -1,0 +1,10 @@
+demo-data/
+node_modules/
+.env*
+*.key
+*.ovpn
+*.pem
+*.enc
+*.sqlite*
+*.zip
+*.log

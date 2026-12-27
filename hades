@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+cmd=${1:-menu}
+case "${cmd,,}" in
+ menu)
+  echo 'HADES PANEL   0.1.0-alpha'
+  echo '1 Status   2 Customers   3 Instances   4 Logs   5 Restart   6 Backup   0 Exit'
+  read -rp 'Action: ' option
+  case $option in
+   1) exec "$0" status;; 2) exec "$0" users;; 3) exec "$0" ports;;
+   4) exec "$0" logs;; 5) exec "$0" restart;; 6) exec "$0" backup;; *) exit;;
+  esac;;
+ version) echo '0.1.0-alpha';;
+ status) systemctl --no-pager status hades 'openvpn-server@hades*.service';;
+ logs) journalctl -u hades -n 100 --no-pager;;
+ start|stop|restart) systemctl "${cmd,,}" hades;;
+ users|ports)
+  [[ $EUID == 0 ]]
+  /usr/bin/node --input-type=module - "${cmd,,}" <<'EOF'
+import {DatabaseSync} from "node:sqlite"
+const db=new DatabaseSync('/var/lib/hades/db',{readOnly:true})
+console.table(db.prepare(process.argv[2]==='users'?'SELECT name,disabled,cap,up,down,seconds,exp FROM users':'SELECT * FROM instances').all())
+EOF
+ ;;
+ backup)
+  [[ $EUID == 0 && -t 0 ]] || exit 1
+  umask 077
+  file=/root/hades-$(date -u +%Y%m%dT%H%M%SZ).tgz.enc
+  echo 'VPN sessions will disconnect for a consistent snapshot.'
+  read -rp 'Proceed [y/N]? ' yes
+  [[ ${yes,,} == y ]] || exit 1
+  systemctl is-active --quiet hades
+  trap 'systemctl start hades' EXIT
+  systemctl stop hades
+  tar czf - -C / var/lib/hades etc/openvpn/server opt/hades etc/systemd/system/hades.service usr/local/bin/hades etc/sysctl.d/90-hades.conf | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -out "$file"
+  sha256sum "$file" > "$file.sha256"
+  echo "$file";;
+ *) echo 'hades [status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
+esac

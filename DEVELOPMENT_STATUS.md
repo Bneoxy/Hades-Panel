@@ -1,0 +1,7 @@
+# 0.1.0-alpha · integration pending
+
+The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
+
+Passed in Windows with Node 26: in-memory account and quota tests, two-slot aggregation, duplicate disconnect, config generation, cross-account permission checks, renewal and simulated DOM rendering. Git Bash syntax checks passed. No Linux subsystem available. No live HTTP browser session, installation, network, throughput, certificate, reboot or backup restore tests completed.
+
+Partial implementation across phases 1–12. Native Node modules and plain browser JavaScript remain in use. No TypeScript/React migration. Open work includes session reconciliation, unique device certificates, reusable plans, simultaneous and speed caps, first-use activation, 2FA, password sessions, public TLS, full audit coverage, historical charts, automated restore/update/rollback, migrations for existing installs and multi-server controls. Phases 13–16 remain open. No external publication.

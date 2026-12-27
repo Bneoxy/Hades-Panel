@@ -1,0 +1,61 @@
+import fs from 'node:fs'
+import {execFileSync} from 'node:child_process'
+const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',timeout:15000})
+export function config({slot,proto,port}){
+return `port ${port}
+proto ${proto==='tcp'?'tcp4-server':'udp4'}
+dev hades${slot}
+dev-type tun
+ca ca.crt
+cert server.crt
+key server.key
+dh dh.pem
+auth SHA512
+tls-crypt tc.key
+topology subnet
+server 10.${slot}.0.0 255.255.255.0
+push "redirect-gateway def1 bypass-dhcp"
+push "dhcp-option DNS 1.1.1.1"
+push "dhcp-option DNS 1.0.0.1"
+push "block-outside-dns"
+keepalive 10 120
+user nobody
+group nogroup
+persist-key
+persist-tun
+crl-verify crl.pem
+management /run/hades/control${slot} unix
+management-client-user root
+script-security 2
+client-connect "/opt/hades/hook up ${slot}"
+client-disconnect "/opt/hades/hook down ${slot}"
+`
+}
+export function available(slot,proto,port){
+ const net='10.'+slot+'.0.0/24'
+ return !run('ss','-Hln'+proto[0],'sport = :'+port).trim() &&
+ !run('ip','-4','route','show','root',net).trim() &&
+ !run('ip','-4','route','show','match',net).split('\n').some(x=>x&&!x.startsWith('default'))
+}
+export function service(x,op){
+ const unit='openvpn-server@hades'+x.slot
+ const path='/etc/openvpn/server/hades'+x.slot+'.conf'
+ const firewall=action=>run('/opt/hades/firewall',action,String(x.slot),x.proto,String(x.port))
+ if(op==='start'){
+  const drop='/etc/systemd/system/'+unit+'.service.d'
+  if(!fs.existsSync(drop+'/hades.conf')){
+   fs.mkdirSync(drop,{recursive:true})
+   fs.writeFileSync(drop+'/hades.conf','[Unit]\nBindsTo=hades.service\nAfter=hades.service\n')
+   run('systemctl','daemon-reload')
+  }
+  const body=config(x)
+  if(fs.existsSync(path)&&fs.readFileSync(path,'utf8')!==body)throw Error('Configuration conflict')
+  fs.writeFileSync(path,body,{mode:0o600})
+  run('systemctl','start',unit)
+  try{firewall('up')}catch(e){run('systemctl','stop',unit);throw e}
+ }else{
+  run('systemctl','stop',unit)
+  firewall('down')
+  if(op==='remove')fs.rmSync(path,{force:true})
+ }
+}

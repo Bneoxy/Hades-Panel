@@ -1,0 +1,212 @@
+import {available,service} from './instances.mjs'
+import fs from 'node:fs'
+import net from 'node:net'
+import http from 'node:http'
+import {fork,execFileSync as run} from 'node:child_process'
+import {randomBytes,createHash} from 'node:crypto'
+import {DatabaseSync} from 'node:sqlite'
+const token=()=>randomBytes(32).toString('hex'), hash=s=>createHash('sha256').update(s).digest('hex')
+const read=p=>fs.readFileSync(p,'utf8')
+const now=()=>Math.floor(Date.now()/1000)
+export function reason(u,t=now()){
+ if(!u||u.disabled)return 'Disabled'
+ if(u.exp && t>=u.exp)return 'Expired'
+ if(u.cap && u.up+u.down>=u.cap)return 'Data limit'
+ if(u.hours && u.seconds>=3600*u.hours)return 'Time limit'
+ return ''
+}
+export function delta(old,a,b,t){
+ return [Math.max(0,a-old.a),Math.max(0,b-old.b),Math.max(0,t-old.t)]
+}
+if(process.argv[2]==='web')web()
+else if(process.argv[1]===import.meta.filename)main()
+function web(){
+ const attempts=new Map()
+ const pending=new Map(), html=read('index.html')
+ process.on('message',({id,result})=>pending.get(id)?.(result))
+ http.createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
+ if(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization||pending.size>100)return res.writeHead(403).end()
+ try{
+ const source=req.socket.remoteAddress, minute=Math.floor(Date.now()/60000)
+ const count=attempts.get(source)
+ if(count?.minute===minute&&count.n>=60)return res.writeHead(429).end(JSON.stringify({error:'Too many failures. Try again next minute.'}))
+ let body=''
+ for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error()}
+ const id=token()
+ const result=await new Promise(resolve=>{
+ const timer=setTimeout(()=>{pending.delete(id);resolve({error:'Timeout'})},30000)
+ pending.set(id,x=>{clearTimeout(timer);pending.delete(id);resolve(x)})
+ process.send({id,key:req.headers.authorization,p:JSON.parse(body)})
+ })
+ if(result.error==='Invalid access key')attempts.set(source,{minute,n:count?.minute===minute?count.n+1:1})
+ res.setHeader('Content-Type','application/json')
+ res.end(JSON.stringify(result))
+ }catch{res.writeHead(400).end()}
+ }).listen(8787,'127.0.0.1')
+}
+export function main(test=false){
+ const demo=test||process.argv.includes("--demo")
+ const home=demo?'./demo-data/':'/var/lib/hades/', dir='/etc/openvpn/server/',runtime='/run/hades/'
+ if(!test)fs.mkdirSync(home,{recursive:true,mode:0o700})
+ if(!test&&!fs.existsSync(home+'admin'))fs.writeFileSync(home+'admin',token()+'\n',{mode:0o600})
+ const admin=test?token():read(home+'admin').trim()
+ if(demo&&!test)console.log('Demo http://127.0.0.1:8787',admin)
+ const db=new DatabaseSync(test?":memory:":home+'db')
+ db.exec('CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT,secret TEXT,cap INTEGER,hours REAL,exp INTEGER,disabled INTEGER DEFAULT 0,up INTEGER DEFAULT 0,down INTEGER DEFAULT 0,seconds INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,peer TEXT,a INTEGER,b INTEGER,t INTEGER)')
+ const one=id=>db.prepare('SELECT * FROM users WHERE id=?').get(id)
+ const template=demo?'proto udp\nremote example.org 1194\n':read(dir+'client-common.txt')
+ const primary=+template.match(/^remote \S+ (\d+)/m)[1], proto=template.match(/^proto (\w+)/m)[1]
+ db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS instances(slot INTEGER PRIMARY KEY,proto TEXT,port INTEGER,enabled INTEGER DEFAULT 1,UNIQUE(proto,port)); CREATE TABLE IF NOT EXISTS usage(day TEXT,id TEXT,up INTEGER,down INTEGER,seconds INTEGER,PRIMARY KEY(day,id));CREATE TABLE IF NOT EXISTS audit(at INTEGER,action TEXT,target TEXT);PRAGMA user_version=1")
+ db.prepare('INSERT OR IGNORE INTO instances VALUES(8,?,?,1)').run(proto,primary)
+ const instances=()=>db.prepare('SELECT * FROM instances ORDER BY slot').all()
+ const ports=()=>instances().map(x=>x.port)
+ const seen=new Map(),last=new Map()
+ const online=id=>instances().filter(x=>x.enabled&&now()-(last.get(x.slot)||0)<9&&seen.get(x.slot)?.has(id))
+ const linked=id=>online(id).length?'Online':instances().some(x=>x.enabled&&now()-(last.get(x.slot)||0)>=9)?'Unknown':'Offline'
+ function meter(id,peer,a,b,t,finish=false,slot=8){
+ if(!one(id)||![a,b,t].every(n=>Number.isSafeInteger(n)&&n>=0))return
+ const sid=id+':'+slot;const old=db.prepare('SELECT * FROM sessions WHERE id=?').get(sid)
+ if(finish&&(!old||old.peer!==peer))return
+ const d=delta(old?.peer===peer?old:{a:0,b:0,t:0},a,b,t)
+ db.exec('BEGIN')
+ try{
+ db.prepare('UPDATE users SET up=up+?,down=down+?,seconds=seconds+? WHERE id=?').run(...d,id)
+ db.prepare("INSERT INTO usage VALUES(date('now'),?,?,?,?) ON CONFLICT(day,id) DO UPDATE SET up=up+excluded.up,down=down+excluded.down,seconds=seconds+excluded.seconds").run(id,...d)
+ if(finish)db.prepare('DELETE FROM sessions WHERE id=?').run(sid)
+ else db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?,?)').run(sid,peer,Math.max(a,old?.peer===peer?old.a:0),Math.max(b,old?.peer===peer?old.b:0),Math.max(t,old?.peer===peer?old.t:0))
+ db.exec('COMMIT')
+ }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ function control(slot,cmd,cb){
+ if(demo)return
+ let buffer=''
+ const s=net.createConnection(runtime+'control'+slot,()=>s.write(cmd+'\n'))
+ s.setTimeout(1800,()=>s.destroy()).on('error',()=>s.destroy()).on('data',data=>{
+ buffer+=data
+ if((!cb&&/SUCCESS|ERROR/.test(buffer))||/\nEND\r?\n/.test(buffer)){s.destroy();cb?.(buffer)}
+ })
+ }
+ function kick(id){if(/^h[a-f0-9]{24}$/.test(id))for(const x of instances())if(x.enabled)control(x.slot,'kill '+id)}
+ if(!demo){
+ fs.rmSync(runtime+'events',{force:true})
+ net.createServer(s=>{
+ let buf=''
+ s.setTimeout(3000,()=>s.destroy()).on('error',()=>s.destroy()).on('data',c=>{
+ buf+=c
+ if(buf.length>1024)return s.destroy()
+ if(!buf.includes('\n'))return
+ try{
+ const [op,num,id,ip,port,a,b,t]=JSON.parse(buf)
+ const slot=Number(num)
+ if(!instances().some(x=>x.slot===slot&&x.enabled))return s.end('0')
+ if(op==='up'&&one(id)&&!reason(one(id)))db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,0,0,0)').run(id+':'+slot,ip+':'+port)
+ if(op==='down'){meter(id,ip+':'+port,+a,+b,+t,true,slot);seen.get(slot)?.delete(id)}
+ s.end(reason(one(id))?'0':'1')
+ }catch{s.destroy()}
+ })
+ }).listen(runtime+'events',()=>{fs.chownSync(runtime+'events',+run('id',['-u','nobody']),0);fs.chmodSync(runtime+'events',0o600)})
+ for(const x of instances())if(x.enabled)try{service(x,'start')}catch{console.error('Failed to start instance',x.slot)}
+ setInterval(()=>instances().filter(x=>x.enabled).forEach(({slot})=>control(slot,'status 3',data=>{
+ const active=new Set()
+ for(const line of data.split('\n')){
+ const [kind,id,peer,,,a,b,,start]=line.split('\t')
+ if(kind!=='CLIENT_LIST')continue
+ active.add(id)
+ meter(id,peer,+a,+b,now()-Number(start),false,slot)
+ if(reason(one(id)))kick(id)
+ }
+ seen.set(slot,active);last.set(slot,now())
+ })),3000)
+ }
+ function rsa(...args){run('./easyrsa',['--batch',...args],{cwd:dir+'easy-rsa',timeout:25000,stdio:'ignore'})}
+ function api(key,p){
+ const root=key===admin
+ const me=root?null:db.prepare('SELECT * FROM users WHERE secret=?').get(hash(key))
+ if(!p||typeof p.action!=='string')return {error:'Invalid request'}
+ if(!root&&!me)return {error:'Invalid access key'}
+ const u=root?one(String(p.id)):me
+ if(!root&&!['list','profile','kick'].includes(p.action))return {error:'Forbidden'}
+ if(!root&&p.action==='kick')kick(me.id)
+ const port=Number(p.port),protocol=p.proto??proto
+ const endpoint=instances().find(x=>x.port===port&&x.proto===protocol)
+ if(p.action==='profile'){
+ if(!u||reason(u)||!endpoint?.enabled||demo)return {error:'Profile unavailable'}
+ return {profile:template.replace(/^proto .+$/m,"proto "+(protocol==="tcp"?"tcp-client":"udp")).replace(/^(remote \S+) \d+/m,'$1 '+port)+read(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline')}
+ }
+ let issued
+ if(root&&p.action==='port'){
+ if(!Number.isInteger(port)||port<1||port>65535||port===8787||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
+ if(p.remove||p.toggle){
+ if(!endpoint||p.remove&&endpoint.slot===8)return {error:'Primary instance cannot be removed'}
+ if(!demo&&!endpoint.enabled&&!p.remove&&!available(endpoint.slot,protocol,port))return {error:'Port or subnet busy'}
+ if(!demo)service(endpoint,p.remove?'remove':endpoint.enabled?'stop':'start')
+ seen.delete(endpoint.slot);last.delete(endpoint.slot)
+ db.prepare(p.remove?'DELETE FROM instances WHERE slot=?':'UPDATE instances SET enabled=1-enabled WHERE slot=?').run(endpoint.slot)
+ }else{
+ if(endpoint)return {error:'Endpoint exists'}
+ const slot=Array.from({length:200},(_,i)=>i+9).find(n=>!instances().some(x=>x.slot===n))
+ if(!slot||!demo&&!available(slot,protocol,port))return {error:'Port or subnet busy'}
+ if(!demo)service({slot,proto:protocol,port},'start')
+ db.prepare('INSERT INTO instances VALUES(?,?,?,1)').run(slot,protocol,port)
+ }
+ }
+ if(root&&p.action==='save'){
+ const {name,gb,hours,exp}=p
+ if(typeof name!=='string'||!name.trim()||name.length>60||![gb,hours,exp].every(n=>Number.isFinite(n)&&n>=0)||gb>1e6||hours>1e6||!Number.isInteger(exp))return {error:'Invalid plan'}
+ const values=[name,Math.round(gb*1e9),hours,exp]
+ if(p.id&&u){
+ db.prepare('UPDATE users SET name=?,cap=?,hours=?,exp=? WHERE id=?').run(...values,u.id)
+ if(reason(one(u.id)))kick(u.id)
+ }else if(!p.id){
+ const id='h'+token().slice(0,24)
+ if(!demo)rsa('--days=3650','build-client-full',id,'nopass')
+ issued=token()
+ db.prepare('INSERT INTO users(name,cap,hours,exp,id,secret) VALUES(?,?,?,?,?,?)').run(...values,id,hash(issued))
+ }else throw Error()
+ }
+ if(root&&u){
+ if(p.action==='renew'){
+ if(!Number.isInteger(p.days)||p.days<1||p.days>3650)return {error:'Invalid days'}
+ db.prepare('UPDATE users SET exp=? WHERE id=?').run(Math.max(now(),u.exp)+86400*p.days,u.id)
+ }
+ if(p.action==='topup'){
+ if(!u.cap||!Number.isFinite(p.gb)||p.gb<=0||p.gb>100000)return {error:'Enter positive GB for a capped plan'}
+ db.prepare('UPDATE users SET cap=cap+? WHERE id=?').run(Math.round(p.gb*1e9),u.id)
+ }
+ if(p.action==='reset')db.prepare('UPDATE users SET up=0,down=0,seconds=0 WHERE id=?').run(u.id)
+ if(p.action==='toggle'||p.action==='delete'){
+ const off=p.action==='delete'||!u.disabled?1:0
+ db.prepare('UPDATE users SET disabled=? WHERE id=?').run(off,u.id)
+ if(off)kick(u.id)
+ }
+ if(p.action==='delete'){
+ if(!demo){
+ if(!read(dir+'easy-rsa/pki/index.txt').split('\n').some(l=>l.startsWith('R\t')&&l.endsWith('/CN='+u.id)))rsa('revoke',u.id)
+ rsa('--days=3650','gen-crl')
+ fs.copyFileSync(dir+'easy-rsa/pki/crl.pem',dir+'crl.new')
+ fs.chmodSync(dir+'crl.new',0o644)
+ fs.renameSync(dir+'crl.new',dir+'crl.pem')
+ fs.rmSync(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline',{force:true})
+ }
+ db.prepare('DELETE FROM users WHERE id=?').run(u.id)
+ db.prepare('DELETE FROM sessions WHERE id LIKE ?').run(u.id+':%')
+ }
+ if(p.action==='kick')kick(u.id)
+ if(p.action==='rotate'){issued=token();db.prepare('UPDATE users SET secret=? WHERE id=?').run(hash(issued),u.id)}
+ }
+ if(root&&['save','reset','renew','topup','toggle','rotate','kick','delete','port'].includes(p.action))db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.action,u?.id|| (p.action==='port'?protocol+port:'new'))
+ const history=db.prepare("SELECT day,sum(up) up,sum(down) down FROM usage WHERE (? OR id=?) GROUP BY day ORDER BY day DESC LIMIT 30").all(+root,me?.id||'')
+ const audit=root?db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 30').all():[]
+ return {root,issued,demo,history,audit,instances:instances().map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:ports(),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,...x})=>({...x,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
+ }
+ if(test)return {admin,api,meter,one}
+ const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
+ child.on('exit',()=>process.exit(1))
+ child.on('message',({id,key,p})=>{
+ try{child.send({id,result:api(key,p)})}catch(e){console.error(e.message);child.send({id,result:{error:'Operation failed. Check service logs.'}})}
+ })
+}

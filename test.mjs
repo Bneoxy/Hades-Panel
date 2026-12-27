@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict'
+import {main,reason,delta} from './panel.mjs'
+const {admin:key,api:handler,meter,one}=main(true)
+const api=async(action,opts={},authorization=key)=>handler(authorization,{action,...opts})
+assert.deepEqual(delta({a:5,b:8,t:10},12,20,13),[7,12,3])
+assert.equal(reason({hours:1,seconds:3600}),'Time limit')
+assert.equal(reason({cap:10,up:8,down:2}),'Data limit')
+assert.equal(reason({exp:10},10),'Expired')
+assert.ok((await api('list',{},'wrong')).error)
+const plan={name:'Trial',gb:20,exp:0,hours:10}
+const first=await api('save',plan)
+assert.ok(first.demo)
+const id=(await api('list',{},first.issued)).users[0].id
+const second=await api('save',{...plan,name:'Second'})
+const other=(await api('list',{},second.issued)).users[0].id
+const denied=await api('delete',{id:other},first.issued)
+assert.equal(denied.error,'Forbidden')
+assert.equal((await api('list',{},second.issued)).users[0].id,other)
+assert.ok((await api('port',{port:23001})).ports.includes(23001))
+assert.ok(!(await api('port',{port:23001,remove:true})).ports.includes(23001))
+meter(id,'peer',10,20,3);meter(id,'peer',10,20,3);meter(id,'peer',15,22,6,true);assert.equal(one(id).up,15);assert.equal(one(id).down,22);assert.equal(one(id).seconds,6)
+await api('toggle',{id})
+assert.equal((await api('list',{},first.issued)).users[0].limit,'Disabled')
+await api('toggle',{id})
+await api('save',{...plan,id,exp:10})
+assert.equal((await api('list',{},first.issued)).users[0].limit,'Expired')
+const rotated=await api('rotate',{id})
+assert.ok((await api('list',{},first.issued)).error)
+await api('delete',{id})
+assert.ok((await api('list',{},rotated.issued)).error)
+await api('delete',{id:other})
+console.log('Demo API, role isolation and limit tests passed')

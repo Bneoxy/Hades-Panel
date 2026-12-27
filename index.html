@@ -1,0 +1,106 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Hades Panel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f9;color:#162739;font:15px system-ui}header{background:#10273a;color:white;padding:19px 6%;display:flex;align-items:center;gap:12px}b.logo{background:#63e2bc;color:#10273a;border-radius:11px;padding:8px 12px}header strong{font-size:20px;margin-right:auto}main{max-width:1180px;margin:5vh auto;padding:0 20px}section,dialog,article{background:white;border:1px solid #dfe6ec;border-radius:16px;padding:22px;margin-bottom:18px}dialog{margin:auto;max-width:min(440px,96vw);width:100%}dialog::backdrop{background:#11283988}input,button,select{font:inherit;border:1px solid #d6e0e6;border-radius:8px;background:white;color:#204262;padding:9px 12px}button{cursor:pointer;font-weight:600}button:hover{background:#d9f6ec}button.primary{background:#08775f;color:white;border:0}input{width:100%;margin:6px 0 16px}label,small{display:block;color:#567084;font-size:13px}h1{font-size:30px;letter-spacing:-1px}h2{font-size:19px;margin:0 0 16px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row>:first-child{margin-right:auto}article{flex:1;min-width:145px}article strong{display:block;font-size:26px;margin-top:8px}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}td,th{padding:16px 10px;border-bottom:1px solid #e8edf1}th{font-size:12px;color:#577189}td button{font-size:13px}progress{width:150px;height:7px;display:block;accent-color:#078569;margin:6px 0}.Online{color:#08775f}.warn,#error{color:#b43e33}#login{max-width:415px;margin:13vh auto}#error{position:fixed;bottom:15px;left:5%;background:#ffe5dd;padding:12px;border-radius:10px;z-index:5}#error:empty{display:none}code{overflow-wrap:anywhere}#list{overflow:auto}button{margin:2px}
+
+:root{color-scheme:dark;--surface:#161619;--line:#2c2c32;--muted:#a2a2af}
+body{background:#09090b;color:#f5f5f6;font:14px/1.5 "Segoe UI",sans-serif}
+header{background:#101013;border-bottom:1px solid var(--line);padding:17px 4%}
+b.logo{background:#dc2626;color:white;font-size:19px;border-radius:8px;padding:5px 12px}
+header strong{letter-spacing:-.7px}main{max-width:1450px;padding:0 4%;margin:30px auto}
+section,article,dialog{background:var(--surface);border-color:var(--line);color:inherit;border-radius:13px}
+article{border-top:2px solid #50272b;padding:18px}article strong{letter-spacing:-1px;font-size:25px}
+input,select,button{background:#202025;color:#eee;border-color:#39393f;font-size:13px}
+button.primary{background:#dc2626}button:hover,button.primary:hover{background:#a51d27}
+th,small,label,#role{color:var(--muted)}td,th{border-color:var(--line)}
+td button{font-size:12px;padding:7px 10px}progress{accent-color:#e93643}
+.warn{color:#fb8181}.Online{color:#4ade80}#error{background:#471820;color:#ffcaca}
+nav{display:flex;gap:6px;flex-wrap:wrap}nav button{background:transparent;border:none;color:#b1b1b9}
+nav button.active{background:#40191f;color:#ff9199}#search{max-width:260px;margin:0}
+#history{overflow:auto}#history div{margin:12px 0}#history progress{width:55%;margin:4px 12px;display:inline}
+#login{border-top:2px solid #dc2626}#login button{width:100%;padding:12px}
+#list{padding:10px 15px}tr:hover{background:#1b1b21}
+@media(min-width:1050px){nav{position:absolute;left:0;top:80px;width:185px;padding:22px 10px;display:grid}nav button{text-align:left;padding:13px}#app{margin-left:145px}}
+</style>
+<header><b class=logo>H</b><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Sign out</button></header>
+<main><section id=login><h1>Welcome back</h1><form id=auth><label>Admin or customer access key<input required type=password id=key autocomplete=current-password></label><button class=primary>Sign in</button></form></section>
+<div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Live connections</button><button>Traffic</button><button>Activity log</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><div class=row id=stats></div>
+<section><div class=row><h2>Connection profiles</h2><select id=ports></select><button id=plus>New instance</button><button id=switch>Stop</button><button id=minus>Remove</button></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
+<section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
+<dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><label>Total data in GB · 0 for unlimited<input type=number min=0 step=0.001 required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=0.01 required id=hours></label><label>Expires at your local time · optional<input type=datetime-local id=exp></label><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
+<dialog id=issued><h2>Customer access key</h2><p>Share privately. This key is shown once and allows VPN profile downloads.</p><code id=secret></code><p><button id=closeKey>Done</button></p></dialog>
+<script>
+const $=id=>document.getElementById(id),esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),size=n=>(n/1e9).toFixed(3)+' GB'
+let key='',data,editing='',busy=false,view=0
+$('logout').onclick=()=>location.reload()
+$('auth').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').value='';api()}
+async function api(action='list',fields={}){
+ if(busy)return false
+ busy=true
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{Authorization:key},body:JSON.stringify({action,...fields})})
+ const d=await r.json()
+ if(d.error){if(d.error==='Invalid access key'&&data)location.reload();throw Error(d.error)}
+ $('error').textContent=''
+ if(d.profile){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d.profile]));a.download='hades-'+fields.port+'.ovpn';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);return true}
+ data=d;render()
+ if(d.issued){$('secret').textContent=d.issued;$('issued').showModal()}
+ return true
+ }catch(e){if($('edit').open)alert(e.message);$('error').textContent=e.message;return false}finally{busy=false}
+}
+function render(){
+ const {root,instances,demo}=data
+ const users=data.users.filter(x=>(!root||x.name.toLowerCase().includes($('search').value.toLowerCase()))&&(view!==1||x.status==='Online'))
+ $('tabs').lastElementChild.hidden=!root
+ $('tabs').firstElementChild.textContent=root?'Customers':'My VPN'
+ $('heading').textContent=$('tabs').children[view].textContent
+ $('search').hidden=!root||view>1
+ $('list').hidden=view>1
+ $('history').hidden=view<2
+ if(view===2){
+ const max=Math.max(1,...data.history.map(x=>x.up+x.down))
+ $('history').innerHTML='<h2>Daily traffic · UTC</h2>'+ (data.history.map(x=>'<div>'+x.day+' <progress max="'+max+'" value="'+(x.up+x.down)+'"></progress> ↑ '+size(x.up)+' ↓ '+size(x.down)+'</div>').join('')||'No traffic recorded yet.')
+ }
+ if(view===3)$('history').innerHTML='<h2>Recent administrator actions</h2>'+ (data.audit.map(a=>'<div>'+new Date(a.at*1000).toLocaleString()+' · '+esc(a.action)+' · '+esc(a.target)+'</div>').join('')||'No actions recorded.')
+ 
+ $('login').hidden=true;$('app').hidden=$('logout').hidden=false
+ $('role').textContent=(demo?'Demo · ':'')+(root?'Administrator':'Customer')
+ 
+ for(const id of ['add','plus','minus','switch'])$(id).hidden=!root
+ const current=+$('ports').value
+ $('ports').innerHTML=instances.map(x=>'<option value="'+x.slot+'">'+x.proto.toUpperCase()+' / '+x.port+' · '+x.health+'</option>').join('')
+ if(instances.some(x=>x.slot===current))$('ports').value=current
+ $('ports').onchange=()=>{$('minus').disabled=endpoint().slot===8;$('switch').textContent=endpoint().enabled?'Stop':'Start'};$('ports').onchange()
+ const sum=k=>size(users.reduce((a,x)=>a+x[k],0))
+ $('stats').innerHTML=[[root?'Customers':'Connection',root?users.length:data.users[0].status],['Online',users.filter(x=>x.status==='Online').length],['Uploaded',sum('up')],['Downloaded',sum('down')]].map(([k,v])=>'<article><small>'+k+'</small><strong>'+v+'</strong></article>').join('')
+ $('list').innerHTML=users.length?'<table><thead><tr><th>Customer</th><th>Connection</th><th>Data used / plan</th><th>Hours / expiry</th><th>Actions</th></tr></thead><tbody>'+users.map(u=>{
+ const btn=(a,t)=>'<button data-id="'+u.id+'" data-action="'+a+'">'+t+'</button>'
+ return '<tr><td><strong>'+esc(u.name)+'</strong><small class=warn>'+u.limit+'</small></td><td class="'+u.status+'">● '+u.status+'<small>'+u.connections.join(', ')+'</small></td><td>'+size(u.up+u.down)+' / '+(u.cap?size(u.cap):'∞')+(u.cap?'<progress max="'+u.cap+'" value="'+(u.up+u.down)+'"></progress>':'')+'<small>↑ '+size(u.up)+' ↓ '+size(u.down)+'</small></td><td>'+(u.seconds/3600).toFixed(2)+' / '+(u.hours||'∞')+' h<small>'+(u.exp?new Date(u.exp*1000).toLocaleString():'No expiry')+'</small></td><td>'+(!u.limit&&!demo?btn('profile','Download .ovpn'):'')+(root?btn('edit','Edit')+btn('renew','Renew')+btn('topup','+ GB')+btn('toggle',u.disabled?'Enable':'Disable')+'<br>'+btn('rotate','New key')+btn('reset','Reset usage')+btn('kick','Disconnect')+btn('delete','Delete'):btn('kick','Disconnect'))+'</td></tr>'
+ }).join('')+'</tbody></table>':'No customers in this view.'
+}
+function edit(u={}){
+ editing=u.id||'';$('customer').value=u.name||'';$('gb').value=(u.cap||0)/1e9;$('hours').value=u.hours||0
+ const date=new Date(u.exp*1000)
+ $('exp').value=u.exp?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16):''
+ $('edit').showModal()
+}
+$('add').onclick=()=>edit()
+$('cancel').onclick=()=>$('edit').close()
+$('closeKey').onclick=()=>$('issued').close()
+$('issued').onclose=()=>$('secret').textContent=''
+$('plan').onsubmit=async e=>{e.preventDefault();if(await api('save',{id:editing,name:$('customer').value,gb:+$('gb').value,hours:+$('hours').value,exp:$('exp').value?+new Date($('exp').value)/1000:0}))$('edit').close()}
+function endpoint(){return data.instances.find(x=>x.slot===+$('ports').value)}
+$('tabs').onclick=e=>{if(e.target.tagName!=='BUTTON')return;view=[...$('tabs').children].indexOf(e.target);for(const b of $('tabs').children)b.classList.toggle('active',b===e.target);render()}
+$('search').oninput=()=>render()
+$('plus').onclick=()=>{const proto=prompt('Protocol (udp or tcp)','udp')?.toLowerCase();if(!proto)return;const port=prompt('Unused port (1–65535)');if(port)api('port',{port,proto})}
+$('minus').onclick=()=>{if(confirm('Remove this instance for all customers?'))api('port',{...endpoint(),remove:true})}
+$('switch').onclick=()=>{if(confirm($('switch').textContent+' this instance?'))api('port',{...endpoint(),toggle:true})}
+$('list').onclick=e=>{
+ const {id,action}=e.target.dataset;if(!action)return
+ const u=data.users.find(x=>x.id===id)
+ if(action==='renew'){const days=+prompt('Days to add','30');if(days)api(action,{id,days});return}
+ if(action==='topup'){const gb=+prompt('GB to add','10');if(gb)api(action,{id,gb});return}
+ if(action==='edit')return edit(u)
+ if(action==='profile'||confirm(e.target.textContent+' — '+u.name+'?'))api(action,{id,...endpoint()})
+}
+setInterval(()=>{if(data&&!document.hidden&&!$('edit').open&&!$('issued').open)api()},5000)
+</script></html>
