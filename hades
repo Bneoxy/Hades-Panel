@@ -16,7 +16,7 @@ case "${cmd,,}" in
  start|stop|restart) systemctl "${cmd,,}" hades;;
  users|ports)
   [[ $EUID == 0 ]]
-  /usr/bin/node --input-type=module - "${cmd,,}" <<'EOF'
+  /opt/hades/node --input-type=module - "${cmd,,}" <<'EOF'
 import {DatabaseSync} from "node:sqlite"
 const db=new DatabaseSync('/var/lib/hades/db',{readOnly:true})
 console.table(db.prepare(process.argv[2]==='users'?'SELECT name,disabled,cap,up,down,seconds,exp FROM users':'SELECT * FROM instances').all())

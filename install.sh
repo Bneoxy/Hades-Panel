@@ -6,7 +6,7 @@ base=$PWD
 [[ $EUID == 0 && -f /etc/debian_version && -c /dev/net/tun && -d /run/systemd/system ]] || { echo "Requires root, Debian/Ubuntu, TUN and systemd"; exit 1; }
 [[ ! -e /var/lib/hades && ! -e /opt/hades && ! -e /usr/local/bin/hades && ! -e /etc/openvpn/server/easy-rsa ]] || { echo "Existing installation detected"; exit 1; }
 if compgen -G '/etc/openvpn/server/*.conf' >/dev/null; then echo 'Use a fresh VPS'; exit 1; fi
-/usr/bin/node -e 'if(parseInt(process.versions.node)<24)process.exit(1); require("node:sqlite")' || { echo "Install Node 24+ at /usr/bin/node"; exit 1; }
+source "$base/runtime.sh"
 read -rp 'Public IPv4 or hostname: ' host
 [[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 1
 read -rp 'Protocol [udp/tcp, default udp]: ' proto
@@ -19,8 +19,10 @@ apt-get update
 apt-get install -y --no-install-recommends openvpn curl openssl ca-certificates iptables python3 iproute2
 [[ -z $(ss -Hln"${proto:0:1}" "sport = :$port") && -z $(ss -Hlnt 'sport = :8787') ]] || { echo 'Port busy'; exit 1; }
 [[ -z $(ip -4 route show match 10.8.0.0/24 | grep -v '^default') && -z $(ip -4 route show root 10.8.0.0/24) ]] || { echo "Subnet conflict"; exit 1; }
-archive=$(mktemp)
-trap 'rm -f "$archive"' EXIT
+stage=$(mktemp -d /opt/.hades-XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+prepare_node "$stage"
+archive=$stage/easyrsa.tgz
 curl -fsSL https://github.com/OpenVPN/easy-rsa/releases/download/v3.2.7/EasyRSA-3.2.7.tgz -o "$archive"
 echo "308743bc9fe871b902d47dbe98d749daff3a05b27531684f02625ce7208d4598  $archive" | sha256sum -c -
 install -d -m 700 /etc/openvpn/server/easy-rsa /var/lib/hades
@@ -43,7 +45,12 @@ ignore-unknown-option block-outside-dns
 verb 3
 EOF
 useradd --system --no-create-home --shell /usr/sbin/nologin hadesweb
-install -d /opt/hades
+install -d -m 755 /opt/hades
+if [[ $node_binary == /usr/bin/node ]]; then
+  ln -s /usr/bin/node /opt/hades/node
+else
+  install -m 755 "$node_binary" /opt/hades/node
+fi
 install -m 755 "$base"/{firewall,hook} /opt/hades/
 install -m 644 "$base"/{panel.mjs,instances.mjs,index.html} /opt/hades/
 install -m 755 "$base/hades" /usr/local/bin/hades
@@ -56,7 +63,7 @@ After=network.target
 WorkingDirectory=/opt/hades
 RuntimeDirectory=hades
 RuntimeDirectoryPreserve=yes
-ExecStart=/usr/bin/node panel.mjs
+ExecStart=/opt/hades/node panel.mjs
 Restart=always
 RestartSec=3
 [Install]
