@@ -1,4 +1,4 @@
-# 0.10.3-alpha · integration pending
+# 0.10.4-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -54,3 +54,5 @@ Local performance-test.mjs simulates 200 sessions with in-memory SQLite. It meas
 TCP defaults, tcp-nodelay generation and compatibility with earlier managed configurations tested locally. Live TCP latency and throughput unverified.
 
 Reverted the TCP_NODELAY push, matched the firewall interface to route lookup and added read-only diagnostics. Client internet access requires live verification.
+
+VPS DNS migration and malformed resolver tests added. Backhaul routing and live VPS resolution unverified.

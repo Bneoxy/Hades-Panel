@@ -243,3 +243,11 @@ assert.ok(managedConfig(priorTcp,tcpConfig))
 assert.ok(!managedConfig(priorTcp+'custom\n',tcpConfig))
 assert.match(html,/select id=protocol><option value=tcp>/)
 console.log('TCP rollback, default and config upgrade checks passed')
+
+const repaired={...tcpConfig,dns:'vps:9.9.9.9,1.1.1.1'}
+const malformed=config(repaired).replace('push "dhcp-option DNS 9.9.9.9"\npush "dhcp-option DNS 1.1.1.1"','push "dhcp-option DNS vps"')
+assert.ok(malformed.includes('DNS vps'))
+assert.ok(managedConfig(malformed,repaired))
+assert.ok(!managedConfig(malformed+'custom\n',repaired))
+assert.throws(()=>config({...repaired,dns:'vps'}))
+console.log('Broken VPS DNS detection and repair checks passed')

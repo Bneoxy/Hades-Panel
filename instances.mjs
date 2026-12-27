@@ -32,6 +32,11 @@ function legacyConfig(x){
   .replace('verb 3\n','').replace('explicit-exit-notify\n','')
 }
 export function managedConfig(body,x){
+ // Normalize only the broken DNS line before the full managed-file comparison.
+ if(body.includes('push "dhcp-option DNS vps"\n')){
+   const lines=config(x).split('\n').filter(line=>line.startsWith('push "dhcp-option DNS ')).join('\n')
+   body=body.replace('push "dhcp-option DNS vps"\n',lines+'\n')
+ }
  const legacy=legacyConfig(x)
  if(body===legacy||body===legacy.replace('duplicate-cn\n',''))return true
  const local=body.match(/^local (\S+)\n/)?.[1]||''
@@ -40,6 +45,7 @@ export function managedConfig(body,x){
  return body===expected||(x.proto==='tcp'&&body===expected.replace('proto tcp\n','proto tcp\ntcp-nodelay\n'))
 }
 export function config({slot,proto,port,local,ipv6,dns="1.1.1.1,1.0.0.1"}){
+if(!dns.replace(/^vps:/,'').split(',').every(isIPv4))throw Error('Invalid DNS resolver')
 return (local?'local '+local+'\n':'')+`port ${port}
 proto ${proto}
 dev hades${slot}

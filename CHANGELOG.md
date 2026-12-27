@@ -1,3 +1,7 @@
+# 0.10.4-alpha
+
+Save resolved DNS addresses when editing inbounds and repair literal vps DNS values on startup.
+
 # 0.10.3-alpha
 
 Restore previous TCP socket defaults and recognize 0.10.2 configs. Select the outbound IPv4 interface by route lookup. Add sudo hades diagnose.

@@ -101,6 +101,8 @@ export function main(test=false){
  }
  if(!db.prepare('SELECT 1 FROM instances WHERE slot=8').get())
    db.prepare('INSERT INTO instances(slot,proto,port,enabled,dns) VALUES(8,?,?,1,?)').run(proto,primary,defaultDns())
+ if(db.prepare("SELECT 1 FROM instances WHERE dns='vps'").get())
+   db.prepare("UPDATE instances SET dns=? WHERE dns='vps'").run(defaultDns())
  initInboundDomains(db)
  const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all().map(row=>({...row,...network}))
  const setHost=(slot,host)=>db.prepare('INSERT OR REPLACE INTO inbound_domains VALUES(?,?)').run(slot,host)
@@ -333,7 +335,7 @@ export function main(test=false){
  if(endpoint&&endpoint.slot!==old.slot)return {error:'Endpoint exists'}
  if(endpoint&&(p.dns===undefined||dns===old.dns))setHost(old.slot,tunnel)
  else{
- const next={...old,proto:protocol,port,dns:p.dns??old.dns}
+ const next={...old,proto:protocol,port,dns:p.dns===undefined?old.dns:dns}
  const updated=template.replace(/^proto .+$/m,'proto '+protocol).replace(/^(remote \S+) \d+/m,'$1 '+port)
  const primaryEdit=old.slot===8&&!endpoint
  const commit=()=>{
