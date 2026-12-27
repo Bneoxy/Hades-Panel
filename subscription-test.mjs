@@ -42,7 +42,7 @@ assert.equal(remoteHost('remote 192.0.2.1 1194 tcp\r\n'+inline,'edge.example.org
 const change={proto:'udp',port:1194,slot:8,editDomain:true}
 assert.equal(admin(src,'port',{...change,tunnel:'udp.example.org'}).instances[0].tunnel,'udp.example.org')
 assert.ok(admin(src,'port',{...change,tunnel:'bad:123'}).error)
-assert.equal(admin(src,'port',{proto:'tcp',port:1194,tunnel:'tcp.example.org'}).instances[1].tunnel,'tcp.example.org')
+assert.equal(admin(src,'port',{proto:'tcp',port:1194,dns:'8.8.8.8,8.8.4.4',tunnel:'tcp.example.org'}).instances[1].tunnel,'tcp.example.org')
 assert.equal(sub('profile').profile,file)
 assert.equal(admin(src,'port',{...change,tunnel:''}).instances[0].tunnel,'')
 assert.equal(admin(src,'list').instances[1].tunnel,'tcp.example.org')
@@ -64,6 +64,8 @@ assert.ok(src.admit(id,9,'192.0.2.2:1111'))
 assert.equal(src.api(a.issued,{action:'list'}).instances.length,1)
 assert.ok(admin(src,'port',{proto:'tcp',port:1194,remove:true}).error)
 admin(src,'port',{proto:'udp',port:7001,enabled:0,tunnel:'stopped.example.org'})
+assert.ok(admin(src,'port',{proto:'udp',port:1234,dns:'1.1.1.1\ninvalid'}).error)
+assert.equal(admin(src,'port',{...change,editDomain:false,editInbound:true,previousProto:'udp',previousPort:1194,dns:'9.9.9.9'}).instances[0].dns,'9.9.9.9')
 const backup=admin(src,'exportSubs')
 const {records}=backup
 assert.equal(backup.inbounds.length,3)
@@ -107,6 +109,9 @@ const restore=keep=>context.restoreInbounds(payload.inbounds,send('list').instan
 await restore(true)
 const listeners=send('list').instances
 assert.equal(listeners.length,4)
+assert.equal(listeners.find(x=>x.slot===10).dns,'8.8.8.8,8.8.4.4')
+assert.equal(listeners.find(x=>x.slot===8).dns,'9.9.9.9')
+assert.equal(listeners.find(x=>x.slot===9).dns,'1.1.1.1,1.0.0.1')
 assert.equal(listeners.find(x=>x.slot===10).tunnel,'tcp.example.org')
 assert.equal(listeners.find(x=>x.port===7001).enabled,0)
 await restore(false)

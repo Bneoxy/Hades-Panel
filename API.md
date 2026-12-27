@@ -1,13 +1,13 @@
 # Local API
 
-POST /api with the raw access key in Authorization and JSON containing action. The 2 KB request body limit applies. Inspect the error field. list returns a role-filtered snapshot. profile takes id, proto and port. kick disconnects the selected customer. A customer key always targets its owner.
+POST /api with the admin session token or sub: token in Authorization and JSON containing action. The 2 KB request body limit applies. Inspect the error field. list returns a role-filtered snapshot. profile takes id, proto and port. kick disconnects the selected customer. Customer login keys are disabled.
 
-Administrator actions include save with name, gb, hours, exp (Unix seconds), optional id; renew with id and days; topup with id and gb; toggle, rotate, reset and delete with id; port with proto, port and optional toggle or remove. Zero means unlimited. Save and rotate can return issued exactly once. Never log response bodies.
+Administrator actions include save with name, gb, hours, exp (Unix seconds), optional id; renew with id and days; topup with id and gb; toggle, rotate, reset and delete with id; port with proto, port and optional toggle or remove. Zero means unlimited. Use link and rotateLink to manage subscription access. Never log response bodies.
 
 Production login uses POST /api with Authorization: login and action login, user and password. GET /health reports listener availability. Admin requests then use the returned session in Authorization. Logout revokes the token.
 
 Subscription fragments become sub: tokens in Authorization. Only list and profile are allowed. Admin link, rotateLink and replaceProfile actions use a customer id. exportSubs and importSub support portable migration. Web exports are unencrypted. Protect subscription tokens. Metrics are returned only to administrators.
 
-Use port with tunnel on creation. Change the endpoint with editInbound=true, slot, previousProto, previousPort, proto, port and tunnel. Edit only the domain with editDomain=true, slot, proto, port and tunnel. Empty tunnel clears the override. Customer save accepts maxConnections from 0 to 65535.
+The optional dns field is one or two comma-separated IPv4 addresses. Use port with tunnel on creation. Change the endpoint with editInbound=true, slot, previousProto, previousPort, proto, port and tunnel. Edit only the domain with editDomain=true, slot, proto, port and tunnel. Empty tunnel clears the override. Customer save accepts maxConnections from 0 to 65535.
 
 Client save accepts inbounds as a nonempty array of unique protocol:port strings such as tcp:1194. The v2 exportSubs response contains version, inbounds and records. Restore listeners first, then call importSub for each record. Missing assignments in legacy archives use destination listeners.

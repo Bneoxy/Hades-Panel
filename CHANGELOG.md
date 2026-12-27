@@ -1,3 +1,7 @@
+# 0.7.0-alpha
+
+Per-inbound DNS with backup restore, Hades shield and favicon, subscription-only client access and right-aligned client actions.
+
 # 0.6.1-alpha
 
 Edit Primary and additional endpoints while retaining client assignments. Expose client actions beside names and fix removal. Export one unencrypted web backup without prompts. Keep encrypted import compatibility.

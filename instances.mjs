@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',timeout:15000})
-export function config({slot,proto,port}){
+export function config({slot,proto,port,dns="1.1.1.1,1.0.0.1"}){
 return `port ${port}
 proto ${proto==='tcp'?'tcp4-server':'udp4'}
 dev hades${slot}
@@ -16,8 +16,7 @@ tls-crypt tc.key
 topology subnet
 server 10.${slot}.0.0 255.255.255.0
 push "redirect-gateway def1 bypass-dhcp"
-push "dhcp-option DNS 1.1.1.1"
-push "dhcp-option DNS 1.0.0.1"
+${dns.split(',').map(ip=>'push "dhcp-option DNS '+ip+'"').join('\n')}
 push "block-outside-dns"
 keepalive 10 120
 user nobody
@@ -68,7 +67,7 @@ export function rebind(old,next,commit,io=fs,apply=service,exec=run){
  const path='/etc/openvpn/server/hades'+old.slot+'.conf'
  const previous=io.existsSync(path)?io.readFileSync(path,'utf8'):null
  if(previous!==null&&previous!==config(old)&&previous!==config(old).replace('duplicate-cn\n',''))throw Error('Configuration conflict')
- if(exec('ss','-Hln'+next.proto[0],'sport = :'+next.port).trim())throw Error('Port busy')
+ if((old.port!==next.port||old.proto!==next.proto)&&exec('ss','-Hln'+next.proto[0],'sport = :'+next.port).trim())throw Error('Port busy')
  let starting=false
  try{
   if(old.enabled)apply(old,'stop')

@@ -1,4 +1,4 @@
-# Hades Panel · 0.6.1-alpha
+# Hades Panel · 0.7.0-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -14,7 +14,7 @@ Hades detects your VPS IPv4 and suggests TCP 8787 for the panel. On a previous l
 
 ## Panel access
 
-Visit the printed https://PUBLIC-IP:PORT/ directly. Allow the chosen TCP port in host and provider firewalls, preferably only from trusted IPs. Compare the self-signed certificate SHA-256 fingerprint with sudo hades access before entering credentials. Stop on mismatch. Default login is admin / admin. Anyone who can reach the panel can use these credentials until you change them. Restrict the port to trusted IPs before installation or upgrade. Custom credentials are preserved. Customers use a blank username and their customer key.
+Visit the printed https://PUBLIC-IP:PORT/ directly. Allow the chosen TCP port in host and provider firewalls, preferably only from trusted IPs. Compare the self-signed certificate SHA-256 fingerprint with sudo hades access before entering credentials. Stop on mismatch. Default login is admin / admin. Anyone who can reach the panel can use these credentials until you change them. Restrict the port to trusted IPs before installation or upgrade. Custom credentials are preserved. Customers open their private subscription link without logging in.
 
 Use sudo hades panel to change username (1), reset password (2), change HTTPS port (3), refresh access details (4), or re-detect IP and renew certificate (5). Saving settings restarts Hades and may interrupt VPN sessions. Change firewall rules separately.
 
@@ -28,11 +28,11 @@ node smoke.mjs
 node panel.mjs --demo
 ```
 
-Open http://127.0.0.1:8787 and paste the admin key printed in your terminal. Keep the terminal open. Create a customer, save the one-time key and use it in a private window to check the customer view. Ctrl+C stops the preview. Local data stays in demo-data/. The demo never creates certificates or touches networking. Unknown status and empty traffic are expected.
+Open http://127.0.0.1:8787 and paste the admin key printed in your terminal. Keep the terminal open. Create a customer, copy the subscription link and open it in a private window to check the customer view. Ctrl+C stops the preview. Local data stays in demo-data/. The demo never creates certificates or touches networking. Unknown status and empty traffic are expected.
 
 ## What you can try
 
-Create a capped subscription with an expiry, add TCP 1194 next to UDP 1194, edit the allowance, suspend and enable the customer, renew, reset and inspect the activity log. Customers can see their usage and disconnect themselves. Download requires real OpenVPN provisioning.
+Create a capped subscription with an expiry, add TCP 1194 next to UDP 1194, edit the allowance, suspend and enable the customer, renew, reset and inspect the activity log. Customers can see their usage on their subscription page. Download requires real OpenVPN provisioning.
 
 Read INSTALLATION.md and SECURITY.md before any Linux trial. See DEVELOPMENT_STATUS.md for gaps.
 
@@ -53,7 +53,7 @@ The portable backup includes plan limits, usage counters, disabled status, login
 
 ## Dashboard, clients and tunneled domains
 
-Use /dashboard for server health and /clients for customer administration. Share /client for client key login. Private subscription URLs still work.
+Use /dashboard for server health and /clients for customer administration. Share the private subscription URL for each client.
 
 Open Inbounds and choose Add inbound or Edit. Enter a bare hostname such as vpn.example.com under Tunneled domain. Clear it to use the original VPN address. Each listener uses its own hostname for future managed downloads by every client. Custom uploads and subscription URLs are unchanged. Configure DNS and tunneling separately. The previous global default migrates to existing inbounds once. Previous per-customer overrides no longer apply.
 
@@ -61,4 +61,6 @@ In Clients, choose Add or Edit to set Max simultaneous connections. New clients 
 
 Import restores inbounds before generating managed profiles. Matching protocol and port pairs reuse the destination listener and apply the archived enabled state. Uncheck Restore tunneled domains to use the destination VPN address instead. Other destination listeners remain unchanged. Review ports and firewall rules, especially before restoring to an occupied host. The operation is incremental. Resolve conflicts and retry if interrupted. Older client-only archives use the current server inbounds.
 
-In Clients, use Edit or Remove next to the name. Under Inbounds, Edit can change the protocol, port and tunneled domain for Primary or any other listener. Allow the new port in your provider firewall first. Port and protocol changes restart the affected running listener. Clients should download updated managed profiles from the same subscription links and import them again.
+In Clients, use Edit or Remove in the Actions column. Under Inbounds, Edit can change the protocol, port and tunneled domain for Primary or any other listener. Allow the new port in your provider firewall first. Port and protocol changes restart the affected running listener. Clients should download updated managed profiles from the same subscription links and import them again.
+
+Choose DNS in Add or Edit inbound. Cloudflare is the default. Choose Google, Quad9, OpenDNS or one or two comma-separated IPv4 addresses. Changes restart the affected running listener. OpenVPN pushes DNS on connection, so existing profiles can reconnect. Client DNS support depends on the device. Backups preserve each DNS choice.

@@ -82,7 +82,7 @@ const handlers=[ids.get('list').onclick,ids.get('plan').onsubmit]
 for(const path of ['/client','/dashboard','/clients']){
  const ctx=vm.createContext({document:context.document,location:{pathname:path,hash:''},window:{addEventListener(){}},setInterval(){}})
  vm.runInContext(html.split('<script>')[1].split('</script>')[0],ctx)
- if(path==='/client')assert.equal(ids.get('userField').hidden,true)
+ assert.doesNotMatch(html,/Client login|Customer access key/)
  if(path==='/clients')assert.equal(ctx.route(),0)
  if(path==='/dashboard')assert.equal(ctx.route(),4)
 }
@@ -158,3 +158,9 @@ assert.throws(()=>rebind(old,change,()=>assert.fail(),io,(x,op)=>{
 assert.equal(body,config(old))
 assert.deepEqual(ops,['stop1194','start8443','stop8443','start1194'])
 console.log('Client edit and removal, primary reassignment and simulated rollback passed')
+
+assert.match(config({...old,dns:'9.9.9.9'}),/dhcp-option DNS 9.9.9.9/)
+assert.doesNotMatch(config({...old,dns:'9.9.9.9'}),/1\.1\.1\.1/)
+assert.match(html,/class=actions.*btn\('edit'.*btn\('delete'/)
+assert.match(html,/rel=icon href="\/logo.svg"/)
+assert.doesNotMatch(html,/href="\/client"|New key/)

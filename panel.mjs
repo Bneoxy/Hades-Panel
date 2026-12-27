@@ -32,12 +32,16 @@ function web(tls){
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ if(req.url==='/logo.svg'&&req.method==='GET'){
+   res.setHeader('Content-Type','image/svg+xml')
+   return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#141019"/><path fill="#fa435a" d="M32 4 57 13v17Q56 48 32 60 8 48 7 30V13Z"/><path fill="#300e1e" d="M32 9 52 16v14Q51 44 32 54 13 44 12 30V16Z"/><path fill="#fff" d="m20 16 7 5v8h10v-8l7-5v21l-7 7v-9H27v9l-7-7Z"/></svg>')
+ }
  if(req.url==='/vpn.jpg'&&req.method==='GET'){
    res.setHeader('Content-Type','image/jpeg')
    return fs.createReadStream('vpn.jpg').on('error',()=>res.destroy()).pipe(res)
  }
  if(req.url==='/health'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true}))}
- if(['/','/dashboard','/clients','/client','/inbounds','/traffic','/activity'].includes(req.url)&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
+ if(['/','/dashboard','/clients','/inbounds','/traffic','/activity'].includes(req.url)&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
  if(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization||pending.size>100)return res.writeHead(403).end()
  try{
  if(attempts.size>5000)attempts.clear()
@@ -84,7 +88,9 @@ export function main(test=false){
  let template=demo?'proto udp\nremote example.org 1194\n':read(dir+'client-common.txt')
  const primary=+template.match(/^remote \S+ (\d+)/m)[1]; let proto=template.match(/^proto (\w+)/m)[1]
  db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS instances(slot INTEGER PRIMARY KEY,proto TEXT,port INTEGER,enabled INTEGER DEFAULT 1,UNIQUE(proto,port)); CREATE TABLE IF NOT EXISTS usage(day TEXT,id TEXT,up INTEGER,down INTEGER,seconds INTEGER,PRIMARY KEY(day,id));CREATE TABLE IF NOT EXISTS audit(at INTEGER,action TEXT,target TEXT);PRAGMA user_version=1")
- db.prepare('INSERT OR IGNORE INTO instances VALUES(8,?,?,1)').run(proto,primary)
+ if(!db.prepare('PRAGMA table_info(instances)').all().some(c=>c.name==='dns'))
+   db.exec("ALTER TABLE instances ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1,1.0.0.1'")
+ db.prepare('INSERT OR IGNORE INTO instances(slot,proto,port,enabled) VALUES(8,?,?,1)').run(proto,primary)
  initInboundDomains(db)
  const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all()
  const setHost=(slot,host)=>db.prepare('INSERT OR REPLACE INTO inbound_domains VALUES(?,?)').run(slot,host)
@@ -188,12 +194,12 @@ export function main(test=false){
  function api(key,p){
  const root=demo?key===admin:auth.accepted(key)
  const subscriber=typeof key==='string'&&key.startsWith('sub:')?links.find(key.slice(4)):null
- const me=root?null:subscriber||db.prepare('SELECT * FROM users WHERE secret=?').get(hash(key))
+ const me=root?null:subscriber||(test&&db.prepare('SELECT * FROM users WHERE secret=?').get(hash(key)))
  if(!p||typeof p.action!=='string')return {error:'Invalid request'}
  if(!root&&!me)return {error:'Invalid access key'}
  if(subscriber&&!['list','profile'].includes(p.action))return {error:'Forbidden'}
  const u=root?one(String(p.id)):me
- if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled})=>({port,proto,tunnel,enabled})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
+ if(root&&p.action==='exportSubs')return {version:2,inbounds:instances().map(({port,proto,tunnel,enabled,dns})=>({port,proto,tunnel,enabled,dns})),records:links.exportAll().map(({inboundKeys,...r})=>({...r,inbounds:assignments({inboundKeys})}))}
  if(root&&p.action==='importSub'){
  const keys=p.record?.inbounds===undefined?instances().map(endpointKey):p.record.inbounds
  if(!validSelection(keys))return {error:'Invalid client assignment. Restore the required inbounds first.'}
@@ -229,19 +235,21 @@ export function main(test=false){
  try{tunnel=domainName(p.tunnel??'')}catch{return {error:'Enter a hostname only, such as vpn.example.com, or leave blank.'}}
  if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
  if(p.remove&&endpoint&&db.prepare('SELECT inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all().some(row=>allowed(row,endpoint)))return {error:'Reassign clients using this inbound before removing it.'}
+ const dns=p.dns===undefined?'1.1.1.1,1.0.0.1':p.dns
+ if(typeof dns!=='string'||dns.split(',').length>2||!dns.split(',').every(ip=>net.isIPv4(ip)))return {error:'Choose one or two valid IPv4 DNS servers.'}
  if(p.editInbound){
  const old=instances().find(x=>x.slot===p.slot)
  if(!old||old.proto!==p.previousProto||old.port!==p.previousPort)return {error:'Inbound changed. Refresh and retry.'}
  if(endpoint&&endpoint.slot!==old.slot)return {error:'Endpoint exists'}
- if(endpoint)setHost(old.slot,tunnel)
+ if(endpoint&&(p.dns===undefined||dns===old.dns))setHost(old.slot,tunnel)
  else{
- const next={...old,proto:protocol,port}
+ const next={...old,proto:protocol,port,dns:p.dns??old.dns}
  const updated=template.replace(/^proto .+$/m,'proto '+protocol).replace(/^(remote \S+) \d+/m,'$1 '+port)
- const primaryEdit=old.slot===8
+ const primaryEdit=old.slot===8&&!endpoint
  const commit=()=>{
   db.exec('BEGIN IMMEDIATE')
   try{
-   db.prepare('UPDATE instances SET proto=?,port=? WHERE slot=?').run(protocol,port,old.slot)
+   db.prepare('UPDATE instances SET proto=?,port=?,dns=? WHERE slot=?').run(protocol,port,next.dns,old.slot)
    for(const row of db.prepare('SELECT id,inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all()){
     const keys=assignments(row)
     if(keys.includes(endpointKey(old)))db.prepare('UPDATE users SET inboundKeys=? WHERE id=?').run(JSON.stringify(keys.map(k=>k===endpointKey(old)?endpointKey(next):k)),row.id)
@@ -275,10 +283,10 @@ export function main(test=false){
  const slot=Array.from({length:200},(_,i)=>i+9).find(n=>!instances().some(x=>x.slot===n))
  if(!slot||!demo&&!available(slot,protocol,port))return {error:'Port or subnet busy'}
  const enabled=p.enabled===0?0:1
- if(!demo&&enabled)service({slot,proto:protocol,port},'start')
+ if(!demo&&enabled)service({slot,proto:protocol,port,dns},'start')
  db.exec('BEGIN IMMEDIATE')
  try{
- db.prepare('INSERT INTO instances VALUES(?,?,?,?)').run(slot,protocol,port,enabled)
+ db.prepare('INSERT INTO instances(slot,proto,port,enabled,dns) VALUES(?,?,?,?,?)').run(slot,protocol,port,enabled,dns)
  setHost(slot,tunnel)
  db.exec('COMMIT')
  }catch(err){db.exec('ROLLBACK');throw err}
@@ -339,7 +347,7 @@ export function main(test=false){
  if(root&&['save','reset','renew','topup','toggle','rotate','kick','delete','port'].includes(p.action))db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.action,u?.id|| (p.action==='port'?protocol+port:'new'))
  const history=db.prepare("SELECT day,sum(up) up,sum(down) down FROM usage WHERE (? OR id=?) GROUP BY day ORDER BY day DESC LIMIT 30").all(+root,me?.id||'')
  const audit=root?db.prepare('SELECT * FROM audit ORDER BY rowid DESC LIMIT 30').all():[]
- return {root,issued,demo,metrics:root?metrics():undefined,history,audit,instances:(root?instances():visible(me)).map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:root?ports():visible(me).map(x=>x.port),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,inboundKeys,...x})=>({...x,inbounds:assignments({inboundKeys}),connected:countFor(x.id),external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
+ return {root,issued:test?issued:undefined,demo,metrics:root?metrics():undefined,history,audit,instances:(root?instances():visible(me)).map(x=>({...x,health:!x.enabled?'Stopped':now()-(last.get(x.slot)||0)<9?'Running':'Unknown'})),proto,ports:root?ports():visible(me).map(x=>x.port),users:(root?db.prepare('SELECT * FROM users ORDER BY name').all():[me]).map(({secret,inboundKeys,...x})=>({...x,inbounds:assignments({inboundKeys}),connected:countFor(x.id),external:root&&!!links.lookup(x.id)?.replacement,limit:reason(x),status:linked(x.id),connections:online(x.id).map(y=>y.proto+'/'+y.port)}))}
  }
  if(test)return {admin,api,meter,one,recordStatus,admit,depart}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
