@@ -60,3 +60,8 @@ VPS DNS migration and malformed resolver tests added. Backhaul routing and live 
 Listener binding and performance options checked via generated configurations, in-memory edits and backup restore. No live throughput or latency measurement, Linux upgrade or browser verification.
 
 Client plans accept whole days from save time. Live browser and VPS verification pending.
+
+Nyr (sudo hades, option 9) runs upstream 7ff931a on a dedicated VPS via root SSH.
+For local installation on a fresh separate VPS run sudo bash install.sh nyr from the checkout.
+Requires curl. Reuse the option for management. Profiles remain in /root/nyr on that VPS.
+Hades accounting and backups exclude it. Never install both on one host. Live Linux testing pending.
