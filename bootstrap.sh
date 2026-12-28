@@ -36,6 +36,7 @@ main() {
   else
     "${elevate[@]}" bash "$work/source/install.sh"
   fi
+  "${elevate[@]}" bash "$work/source/cache-clients.sh" || echo 'Client downloads incomplete. Existing files retained.' >&2
 }
 
 # Restore interactive input for the VPS address, protocol and port questions.

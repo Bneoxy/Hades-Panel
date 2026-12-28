@@ -69,3 +69,5 @@ per certificate per Nyr listener. Live Linux and Backhaul verification pending.
 Nyr TCP Fix localhost checks the IPv4 listener and loopback connection, backs up the selected managed configuration before repair, and persists wildcard binding after verification. Live systemd test pending.
 
 New TCP, UDP and Nyr listeners default to all IPv4 interfaces. Existing and explicit route bindings are preserved. Live VPS testing pending.
+
+Bootstrap caches Windows x64 OpenVPN Community and OpenVPN for Android locally. HTTPS downloads are public. Refresh with sudo bash cache-clients.sh from the repository. HTTPS and file format checks only, no independent signature verification. Live downloads pending.

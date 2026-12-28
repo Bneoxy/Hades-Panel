@@ -87,7 +87,9 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 #list td:last-child{grid-column:1/-1}#list .actions{min-width:0}
 }
 #ipHistory{max-height:85vh;overflow:auto}#ipHistory p{padding:10px 0;margin:0;border-bottom:1px solid var(--line)}#ipHistory button{margin-top:18px}
-#connectionLog{max-height:85vh;overflow:auto;overflow-wrap:anywhere}#lockForm{margin-bottom:12px}#ipHistory button{margin:4px}#lockError:empty{display:none}</style>
+#connectionLog{max-height:85vh;overflow:auto;overflow-wrap:anywhere}#lockForm{margin-bottom:12px}#ipHistory button{margin:4px}#lockError:empty{display:none}.downloads{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.downloads a{color:white;background:#393946;padding:10px;border-radius:8px}
+</style>
 <header><img class=mark src="/logo.svg" alt="Hades"><strong>Hades Panel</strong><span id=role></span><button hidden id=logout>Logout</button></header>
 <main><section id=portal hidden></section>
 <dialog id=connectionLog><h2>VPN connection log</h2><small>Latest connection or IP rejection per client, inbound and source address. Up to 100 records from the last 7 days.</small><div id=logRows></div><form method=dialog><button>Close</button></form></dialog>
@@ -95,7 +97,7 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <dialog id=share><div class=picture><img class=mark src="/logo.svg" alt="">SUBSCRIPTION</div><h2 id=shareTitle>Subscription</h2><label>Private download link<input id=url readonly></label><button class=primary id=copyLink>Copy link</button><button id=renewLink>Rotate link</button><p id=notice></p><small>Anyone with this link can download this customer's profile. Keep the same domain and port when migrating servers.</small><hr><h3 id=profileSource></h3><label>Replace with a trusted, self-contained .ovpn file<input type=file accept=".ovpn" id=uploadProfile></label><small>Only the subscription download changes. External VPNs manage their own traffic limits. Existing downloads remain usable until revoked on that server.</small><p><button id=managed>Use Hades profiles</button><button id=doneLink>Done</button></p></dialog>
 <dialog id=migrate><h2>Clients &amp; inbounds</h2><p>One unencrypted file contains clients, usage, limits, subscription tokens, legacy key hashes, inbounds and assignments. Import creates new VPN certificates on this server.</p><small>Custom files, private keys, admin settings and daily history are excluded. Existing customers with matching links or keys are skipped. Keep your original panel domain and port.</small><p></p><strong>Keep this file private. It grants subscription access.</strong><p><button id=exportSubs class=primary>Export backup</button></p><hr><label id=legacyPass hidden>Old encrypted backup password<input type=password id=phrase autocomplete=off></label><label>Import .hades backup<input type=file id=archive accept=".hades"></label><label class=check><input type=checkbox id=keepDomains checked>Restore tunneled domains</label><small>Uncheck to use this server’s VPN address for every restored inbound.</small><button id=importSubs>Restore backup</button><button id=closeTransfer>Close</button><p role=status id=progressText></p></dialog><section id=login><div class=picture role=img aria-label="Hades VPN shield"></div><h1 id=loginHeading>Hades Panel</h1><form id=auth><label id=userField>Admin username<input id=username autocomplete=username></label><label><span id=keyLabel>Password</span><input required type=password id=key autocomplete=current-password></label><button class=primary>Login</button></form></section>
 <div id=app hidden><nav id=tabs><button class=active>Customers</button><button>Inbounds</button><button>Traffic</button><button>Activity log</button><button>Dashboard</button></nav><div class=row><h1 id=heading></h1><input id=search placeholder="Search customers" aria-label="Search customers"><button class=primary id=add>+ New customer</button></div><section id=hero hidden><small>HADES VPN</small><h2>Server overview</h2><p id=healthSummary></p><div><button id=openClients class=primary>Manage clients</button> <button id=openInbounds>Inbounds</button></div></section><div id=meters hidden></div><div class=row id=stats></div>
-<section id=profiles><div class=row><h2>Connection profiles</h2><select id=ports aria-label="Profile inbound"></select></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small></section>
+<section id=profiles><div class=row><h2>Connection profiles</h2><select id=ports aria-label="Profile inbound"></select></div><small>Select a port before downloading a profile. All ports share the same usage limits.</small><div id=apps></div></section>
 <section id=inbounds hidden><div class=row><h2>OpenVPN listeners</h2><button class=primary id=plus>+ Add inbound</button></div><small>Allow each protocol and port in your VPS firewall. All inbounds share customer limits.</small><div id=routes></div></section>
 <dialog id=inbound><form id=createInbound><h2 id=inboundTitle>Add inbound</h2>
 <label class=endpointField>Protocol<select id=protocol><option value=tcp>TCP</option><option value=udp>UDP</option><option value=nyr>Nyr</option></select></label>
@@ -172,6 +174,7 @@ function render(){
  $('tabs').children[1].hidden=!root
  $('inbounds').hidden=view!==1
  $('profiles').hidden=root||view!==0
+ if(!root&&view===0)$('apps').innerHTML=clientApps()
  $('add').hidden=!root||view!==0
  $('stats').hidden=root?!dashboard:view!==0
  if(view===1){
@@ -388,13 +391,16 @@ function meters(m){
  const ring=(n,color)=>'<div class="dial" style="--pct:'+(n||0)+'%;--tint:'+color+'"><b>'+(n===null?'...':n+'%')+'</b></div>'
  return '<article>'+ring(m.cpu,'#f3526a')+'<div><strong>CPU usage</strong><small>'+m.cores+' logical cores &middot; live</small><div class=bars>'+m.trend.map(x=>'<i style="height:'+Math.max(5,x)+'%"></i>').join('')+'</div></div></article><article>'+ring(pct,'#58d4c2')+'<div><strong>RAM usage</strong><small>'+gib(m.used)+' of '+gib(m.ram)+'</small><progress max="100" value="'+pct+'"></progress></div></article>'
 }
+function clientApps(){
+ return '<p>Download a VPN client</p><div class=downloads><a download href="/downloads/openvpn.msi">Windows x64 · MSI</a><a download href="/downloads/openvpn.apk">Android · APK</a></div><small>Install OpenVPN Community on Windows or OpenVPN for Android. Then import your .ovpn file.</small>'
+}
 function portal(d){
  $('login').hidden=$('app').hidden=true
  $('portal').hidden=false
  $('role').textContent='Subscription'
  const choices=d.external?[{proto:'custom',port:0}]:d.options
  const buttons=d.limit?'<p class=warn>'+esc(d.limit)+'</p>':d.demo&&!d.external?'<p>Managed downloads require a VPN server.</p>':choices.map(x=>'<button class=primary data-port="'+x.port+'" data-proto="'+x.proto+'">Download .ovpn'+(d.external?'':' &middot; '+protocolLabel(x)+' / '+x.port)+'</button>').join('')||'<p>No enabled inbounds.</p>'
- $('portal').innerHTML='<div class=picture><img class=mark src="/logo.svg" alt="Hades"></div><small>PRIVATE SUBSCRIPTION</small><h1>'+esc(d.name)+'</h1>'+(d.external?'<p>Custom VPN profile</p>':'<strong>'+size(d.used)+' used'+(d.cap?' of '+size(d.cap):' &middot; Unlimited')+'</strong>'+(d.cap?'<progress max="'+d.cap+'" value="'+d.used+'"></progress>':''))+'<p>'+(d.exp?'Expires '+new Date(d.exp*1000).toLocaleString():'No expiration')+'</p>'+buttons+'<p><small>Save this link. When your provider updates your profile, download the latest file here and import it into OpenVPN. Keep both the link and file private.</small></p>'
+ $('portal').innerHTML='<div class=picture><img class=mark src="/logo.svg" alt="Hades"></div><small>PRIVATE SUBSCRIPTION</small><h1>'+esc(d.name)+'</h1>'+(d.external?'<p>Custom VPN profile</p>':'<strong>'+size(d.used)+' used'+(d.cap?' of '+size(d.cap):' &middot; Unlimited')+'</strong>'+(d.cap?'<progress max="'+d.cap+'" value="'+d.used+'"></progress>':''))+'<p>'+(d.exp?'Expires '+new Date(d.exp*1000).toLocaleString():'No expiration')+'</p>'+buttons+'<p><small>Save this link. When your provider updates your profile, download the latest file here and import it into OpenVPN. Keep both the link and file private.</small></p>'+clientApps()
 }
 $('portal').onclick=e=>{const {proto,port}=e.target.dataset;if(proto)api('profile',{proto,port:+port})}
 async function share(u,rotate=false){

@@ -32,6 +32,25 @@ function web(tls){
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ if(tls && ['GET','HEAD'].includes(req.method) && ['/downloads/openvpn.msi','/downloads/openvpn.apk'].includes(req.url)){
+   const file=req.url.slice(1)
+   let handle
+   try{
+     handle=await fs.promises.open(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW)
+     const stat=await handle.stat()
+     if(!stat.isFile()||stat.uid!==0||(stat.mode&0o022))throw Error()
+     res.setHeader('Content-Type',file.endsWith('.apk')?'application/vnd.android.package-archive':'application/octet-stream')
+     res.setHeader('Content-Disposition','attachment; filename="'+file.slice(10)+'"')
+     res.setHeader('Content-Length',stat.size)
+     if(req.method==='HEAD'){await handle.close();return res.end()}
+     const stream=handle.createReadStream()
+     res.on('close',()=>stream.destroy())
+     return stream.on('error',()=>res.destroy()).pipe(res)
+   }catch{
+     if(handle)await handle.close().catch(()=>{})
+     return res.writeHead(404).end('Installer unavailable. Please contact your provider.')
+   }
+ }
  if(req.url==='/logo.svg'&&req.method==='GET'){
    res.setHeader('Content-Type','image/svg+xml')
    return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#141019"/><path fill="#fa435a" d="M32 4 57 13v17Q56 48 32 60 8 48 7 30V13Z"/><path fill="#300e1e" d="M32 9 52 16v14Q51 44 32 54 13 44 12 30V16Z"/><path fill="#fff" d="m20 16 7 5v8h10v-8l7-5v21l-7 7v-9H27v9l-7-7Z"/></svg>')
