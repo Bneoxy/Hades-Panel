@@ -17,6 +17,12 @@ if [[ -z $wan ]]; then
 fi
 [[ -n $wan ]]
 rule filter INPUT -p "$3" --dport "$4" -m comment --comment "$dev" -j ACCEPT
+# Nyr SNAT is per inbound. Keep return traffic and host access scoped to this device.
+if [[ ${8:-} == nyr && -n ${5:-} ]]; then
+  rule nat POSTROUTING -s "$net" ! -d "$net" -j SNAT --to-source "$5"
+  rule filter FORWARD -i "$dev" -s "$net" -j ACCEPT
+  rule filter FORWARD -o "$dev" -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+else
 rule filter FORWARD -i "$dev" -o "$wan" -s "$net" -j ACCEPT
 rule filter FORWARD -o "$dev" -i "$wan" -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 if [[ -n ${5:-} ]]; then
@@ -25,6 +31,7 @@ if [[ -n ${5:-} ]]; then
   iptables -w 4 -t nat -D POSTROUTING -s "$net" -o "$wan" -j MASQUERADE 2>/dev/null || true
 else
   rule nat POSTROUTING -s "$net" -o "$wan" -j MASQUERADE
+fi
 fi
 if [[ -n ${6:-} ]]; then
   net6=$7

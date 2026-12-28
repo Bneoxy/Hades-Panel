@@ -52,8 +52,7 @@ return (binding!=='all'&&local?'local '+local+'\n':'')+`port ${port}
 proto ${proto}
 ${flags}dev hades${slot}
 dev-type tun
-duplicate-cn
-ca ca.crt
+${tuning==='nyr'?'':'duplicate-cn\n'}ca ca.crt
 cert server.crt
 key server.key
 dh dh.pem
@@ -62,7 +61,7 @@ tls-crypt tc.key
 topology subnet
 server 10.${slot}.0.0 255.255.255.0
 ${ipv6?'server-ipv6 '+subnet6(slot)+'\n':''}push "redirect-gateway def1 ${ipv6?'ipv6 ':''}bypass-dhcp"
-${dns.replace(/^vps:/,'').split(',').map(ip=>'push "dhcp-option DNS '+ip+'"').join('\n')}
+${tuning==='nyr'?'ifconfig-pool-persist ipp-hades'+slot+'.txt\n':''}${dns.replace(/^vps:/,'').split(',').map(ip=>'push "dhcp-option DNS '+ip+'"').join('\n')}
 push "block-outside-dns"
 keepalive 10 120
 user nobody
@@ -87,7 +86,7 @@ export function available(slot,proto,port){
 export function service(x,op){
  const unit='openvpn-server@hades'+x.slot
  const path='/etc/openvpn/server/hades'+x.slot+'.conf'
- const firewall=action=>run('/opt/hades/firewall',action,String(x.slot),x.proto,String(x.port),x.local||'',x.ipv6||'',subnet6(x.slot))
+ const firewall=action=>run('/opt/hades/firewall',action,String(x.slot),x.proto,String(x.port),x.local||'',x.ipv6||'',subnet6(x.slot),x.tuning||'standard')
  if(op==='start'){
   const drop='/etc/systemd/system/'+unit+'.service.d'
   if(!fs.existsSync(drop+'/hades.conf')){

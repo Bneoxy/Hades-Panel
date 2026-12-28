@@ -268,3 +268,52 @@ assert.equal(tune({...editUdp,tuning:'fast',binding:'all'}).instances[0].tuning,
 assert.equal(tune({...editUdp,tuning:'standard'}).instances[0].binding,'all')
 assert.equal(tune({...editUdp,proto:'tcp',tuning:'latency'}).instances[0].tuning,'latency')
 console.log('Backhaul binding and per-protocol performance settings passed')
+
+for(const proto of ['tcp','udp']){
+ const n={proto,port:2083,binding:'all',tuning:'nyr',tunnel:'vpn.example.org'}
+ const added=tune(n).instances.at(-1)
+ assert.equal(added.tuning,'nyr')
+ assert.ok(tune({...n,tuning:'standard'}).error)
+ const body=config({...added,local:'192.0.2.1'})
+ assert.ok(managedConfig(body,added))
+ assert.ok(body.includes('ifconfig-pool-persist ipp-hades'+added.slot+'.txt'))
+ assert.doesNotMatch(body,/duplicate-cn|^local |tcp-nodelay|fast-io/m)
+ assert.match(body,/client-connect /)
+ assert.equal(tune({...n,toggle:true}).instances.at(-1).enabled,0)
+ assert.equal(tune({...n,toggle:true}).instances.at(-1).enabled,1)
+}
+assert.match(config(tcpConfig),/duplicate-cn/)
+console.log('Nyr TCP and UDP coexistence and isolated defaults passed')
+
+import {managedProfile as nyrProfile} from './subscriptions.mjs'
+{
+ids.get('createInbound').reset=()=>{}
+ids.get('inbound').showModal=()=>{}
+const context=vm.createContext({document:{getElementById:id=>ids.get(id)},setInterval(){}})
+vm.runInContext(html.split('<script>')[1].split('</script>')[0],context)
+context.capture=(_action,p)=>{context.payload=p;return false}
+vm.runInContext("api=capture;editingInbound=null;$('protocol').value='nyr';$('protocol').onchange()",context)
+assert.equal(ids.get('nyrField').hidden,false)
+assert.equal(ids.get('performanceField').hidden,true)
+ids.get('nyrTransport').value='udp'
+ids.get('portNumber').value='2083'
+ids.get('binding').value='all'
+ids.get('dns').value='1.1.1.1'
+ids.get('tunnel').value='vpn.example.org'
+await ids.get('createInbound').onsubmit({preventDefault(){}})
+assert.equal(context.payload.proto,'udp')
+assert.equal(context.payload.tuning,'nyr')
+const fixture=main(true)
+const adminAction=(action,p)=>fixture.api(fixture.admin,{action,...p})
+const listener=adminAction('port',context.payload).instances.at(-1)
+const client=adminAction('save',{name:'Nyr test',inbounds:['udp:2083'],gb:1,hours:1,exp:0})
+assert.ok(client.issued)
+assert.ok(!fixture.admit(client.users[0].id,8,'192.0.2.3:4321'))
+assert.ok(fixture.admit(client.users[0].id,listener.slot,'192.0.2.3:4321'))
+assert.equal(adminAction('exportSubs',{}).inbounds.at(-1).tuning,'nyr')
+context.openInbound(listener)
+assert.equal(ids.get('protocol').value,'nyr')
+assert.equal(ids.get('nyrTransport').value,'udp')
+assert.equal(nyrProfile('proto tcp\nremote old.example.org 1194\n',listener.proto,listener.port,listener.tunnel),'proto udp\nremote vpn.example.org 2083\n')
+console.log('Nyr web form, customer creation, export and profile passed')
+}

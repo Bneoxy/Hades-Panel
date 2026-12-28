@@ -313,7 +313,7 @@ export function main(test=false){
  }
  if(subscriber&&p.action==='list'){
    return {subscription:true,name:u.name,used:u.up+u.down,cap:u.cap,exp:u.exp,limit:reason(u),external:!!links.lookup(u.id)?.replacement,demo,
-     options:visible(u).filter(x=>x.enabled).map(({proto,port})=>({proto,port}))}
+     options:visible(u).filter(x=>x.enabled).map(({proto,port,tuning})=>tuning==='nyr'?{proto,port,tuning}:{proto,port})}
  }
  if(!root&&!['list','profile','kick'].includes(p.action))return {error:'Forbidden'}
  if(!root&&p.action==='kick')kick(me.id)
@@ -341,7 +341,7 @@ export function main(test=false){
   dns='vps:'+resolved
  }else if(typeof dns!=='string'||dns.split(',').length>2||!dns.split(',').every(ip=>net.isIPv4(ip)))return {error:'Choose one or two valid IPv4 DNS servers.'}
  if(p.binding!==undefined&&!['route','all'].includes(p.binding))return {error:'Invalid listener address'}
- if(p.tuning!==undefined&&!['standard',...(protocol==='tcp'?['latency']:['fast','small'])].includes(p.tuning))return {error:'Invalid performance setting'}
+ if(p.tuning!==undefined&&!['standard','nyr',...(protocol==='tcp'?['latency']:['fast','small'])].includes(p.tuning))return {error:'Invalid performance setting'}
  if(p.editInbound){
  const old=instances().find(x=>x.slot===p.slot)
  if(!old||old.proto!==p.previousProto||old.port!==p.previousPort)return {error:'Inbound changed. Refresh and retry.'}

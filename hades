@@ -108,49 +108,9 @@ panel_menu() {
     esac
   done
 }
-nyr_local() (
-  set -eu
-  if [[ -e /opt/hades || -e /var/lib/hades || -e /usr/local/bin/hades ]] ||
-     compgen -G "/etc/openvpn/server/hades*.conf" >/dev/null; then
-    echo "Nyr shares the Hades PKI and subnet. Use a separate VPS."
-    exit 1
-  fi
-  dir=/root/nyr
-  if [[ ! -f $dir/.managed && -d /etc/openvpn/server ]] &&
-     [[ -n $(ls -A /etc/openvpn/server) ]]; then
-    echo "Existing OpenVPN files detected. Use a fresh VPS."
-    exit 1
-  fi
-  install -d -m 700 "$dir"
-  cd "$dir"
-  hash=f0eec20caf429de62fde379d0fd13a8721708cee6a14cdce69b86b1a49e509f7
-  if [[ ! -f openvpn-install.sh ]]; then
-    tmp=$(mktemp)
-    trap 'rm -f -- "$tmp"' EXIT
-    curl -fsSL --proto "=https" --proto-redir "=https" https://raw.githubusercontent.com/Nyr/openvpn-install/7ff931a00c37a6806bd1fa8cb61bf3369d963e94/openvpn-install.sh -o "$tmp"
-    echo "$hash  $tmp" | sha256sum -c -
-    install -m 700 "$tmp" openvpn-install.sh
-  fi
-  echo "$hash  openvpn-install.sh" | sha256sum -c -
-  touch .managed
-  echo "Nyr profiles stay in /root/nyr on this VPS. Hades quotas do not apply."
-  bash ./openvpn-install.sh
-)
-nyr_menu() {
-  local host
-  echo "Nyr uses a separate VPS with root SSH and curl. Verify the SSH host key."
-  read -rp "Nyr VPS hostname or IPv4 (Enter cancels): " host || return 1
-  [[ -n $host ]] || return 0
-  [[ $host =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo "Invalid host"; return 1; }
-  local payload
-  payload=$(printf '%s\n' "$(declare -f nyr_local)" nyr_local | base64 -w0) || return 1
-  ssh -t -o ForwardAgent=no "root@$host" "bash -c \"\$(echo $payload | base64 -d)\""
-}
 cmd=${1:-menu}
 if [[ $EUID != 0 && $cmd != version ]]; then echo "Run sudo hades"; exit 1; fi
 case "${cmd,,}" in
- nyr) nyr_menu;;
- nyr-local) nyr_local;;
  access) access_info;;
  ssl) domain_menu;;
  panel) panel_menu;;
@@ -158,12 +118,11 @@ case "${cmd,,}" in
   while true; do
     access_info
     echo '1 Status   2 Customers   3 Instances   4 Logs   5 Restart   6 Backup'
-    echo '7 Panel settings and access   8 Add domain to panel   9 Nyr   0 Exit'
+    echo '7 Panel settings and access   8 Add domain to panel   0 Exit'
     read -rp 'Action [0]: ' option || exit 0
     case ${option,,} in
       1) "$0" status || true;; 2) "$0" users || true;; 3) "$0" ports || true;;
       4) "$0" logs || true;; 5) "$0" restart || true;; 6) "$0" backup || true;;
-      9|nyr) nyr_menu || echo "Nyr session failed";;
       8) domain_menu || echo "Domain setup failed. Check the messages above.";;
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
@@ -212,5 +171,5 @@ EOF
   tar czf - -C / var/lib/hades etc/openvpn/server opt/hades etc/systemd/system/hades.service usr/local/bin/hades etc/sysctl.d/90-hades.conf | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -out "$file"
   sha256sum "$file" > "$file.sha256"
   echo "$file";;
- *) echo 'hades [nyr|diagnose|ssl|panel|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
+ *) echo 'hades [diagnose|ssl|panel|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
 esac

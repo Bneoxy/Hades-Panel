@@ -3,7 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 base=$PWD
-if [[ ${1:-} == nyr ]]; then exec bash "$base/hades" nyr-local; fi
 [[ $EUID == 0 && -f /etc/debian_version && -c /dev/net/tun && -d /run/systemd/system ]] || { echo "Requires root, Debian/Ubuntu, TUN and systemd"; exit 1; }
 [[ ! -e /var/lib/hades && ! -e /opt/hades && ! -e /usr/local/bin/hades && ! -e /etc/openvpn/server/easy-rsa ]] || { echo "Existing installation detected"; exit 1; }
 if compgen -G '/etc/openvpn/server/*.conf' >/dev/null; then echo 'Use a fresh VPS'; exit 1; fi

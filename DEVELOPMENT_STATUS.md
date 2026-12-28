@@ -61,7 +61,7 @@ Listener binding and performance options checked via generated configurations, i
 
 Client plans accept whole days from save time. Live browser and VPS verification pending.
 
-Nyr (sudo hades, option 9) runs upstream 7ff931a on a dedicated VPS via root SSH.
-For local installation on a fresh separate VPS run sudo bash install.sh nyr from the checkout.
-Requires curl. Reuse the option for management. Profiles remain in /root/nyr on that VPS.
-Hades accounting and backups exclude it. Never install both on one host. Live Linux testing pending.
+Web Inbounds supports Nyr over TCP or UDP. Stored as tuning=nyr so actual
+transport and port remain unique across modes. Uses Hades PKI, customer
+hooks, per-slot IP pools and scoped firewall rules. One concurrent connection
+per certificate per Nyr listener. Live Linux and Backhaul verification pending.

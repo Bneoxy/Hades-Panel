@@ -35,11 +35,3 @@ grep -q "Add domain to panel" <<< "$out"
   grep -q 'https://panel.example.org:8787/' <<< "$out"
   echo 'Single-entry domain setup passed'
 )
-
-ssh(){ echo "mock $4"; echo "${5#*echo }" | cut -d' ' -f1 | base64 -d | bash -n; }
-export -f ssh
-out=$(testport=8787 bash "$work/menu" <<< $'9\n\n9\n-bad\n9\nvpn.example.org\n0')
-grep -q '9 Nyr' <<< "$out"
-grep -q 'Invalid host' <<< "$out"
-[[ $(grep -c '^mock root@vpn.example.org' <<< "$out") == 1 ]]
-echo 'Nyr menu passed'
