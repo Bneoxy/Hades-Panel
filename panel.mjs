@@ -1,7 +1,7 @@
 import {hostMonitor,subscriptions,managedProfile,domainName,initInboundDomains} from './subscriptions.mjs'
 import https from 'node:https'
 import {loadSettings,sessions,panelOrigin} from './settings.mjs'
-import {available,service,rebind,vpsDns,routes} from './instances.mjs'
+import {available,service,rebind,repairNyr,vpsDns,routes} from './instances.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
 import http from 'node:http'
@@ -319,6 +319,19 @@ export function main(test=false){
  if(!root&&p.action==='kick')kick(me.id)
  const port=Number(p.port),protocol=p.proto??proto
  const endpoint=instances().find(x=>x.port===port&&x.proto===protocol)
+ if(root&&p.action==='repairNyr'){
+   if(!endpoint||endpoint.slot!==p.slot||!endpoint.enabled||endpoint.tuning!=='nyr'||protocol!=='tcp')return {error:'Select an active Nyr TCP inbound'}
+   if(demo)return {error:'Requires a live VPN server'}
+   try{
+     const changed=repairNyr(endpoint,()=>db.prepare("UPDATE instances SET binding='all' WHERE slot=?").run(endpoint.slot))
+     if(changed){
+       for(const [sid,x] of activePeers)if(x.slot===endpoint.slot)activePeers.delete(sid)
+       seen.delete(endpoint.slot);last.delete(endpoint.slot)
+     }
+     db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),p.action,protocol+port)
+     return {changed}
+   }catch(err){return {error:err.message}}
+ }
  if(p.action==='profile'){
  if(subscriber&&!reason(u)){
   const replacement=links.lookup(u.id)?.replacement

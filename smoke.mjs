@@ -317,3 +317,33 @@ assert.equal(ids.get('nyrTransport').value,'udp')
 assert.equal(nyrProfile('proto tcp\nremote old.example.org 1194\n',listener.proto,listener.port,listener.tunnel),'proto udp\nremote vpn.example.org 2083\n')
 console.log('Nyr web form, customer creation, export and profile passed')
 }
+
+import {repairNyr,checkNyrTcp} from './instances.mjs'
+{
+ const x={slot:12,proto:'tcp',port:2083,enabled:1,tuning:'nyr',local:'192.0.2.1',binding:'route'}
+ const path='/etc/openvpn/server/hades12.conf'
+ const files={[path]:config(x)}
+ const mock={existsSync:p=>p in files,readFileSync:p=>files[p],writeFileSync:(p,v)=>files[p]=v}
+ const ops=[]
+ const apply=(i,op)=>ops.push([i.slot,op])
+ const fail=()=>{throw Error('refused')}
+ assert.throws(()=>repairNyr(x,assert.fail,mock,apply,fail),/restored/)
+ assert.equal(files[path],config(x))
+ assert.equal(files[path+'.bak'],config(x))
+ ops.length=0
+ let saved=false
+ assert.ok(repairNyr(x,()=>saved=true,mock,apply,()=>{}))
+ assert.ok(saved)
+ assert.deepEqual(ops,[[12,'stop'],[12,'start']])
+ assert.doesNotMatch(files[path],/^local /m)
+ assert.equal(repairNyr({...x,binding:'all'},assert.fail,mock,assert.fail,()=>{}),false)
+ assert.throws(()=>repairNyr({...x,tuning:'standard'},assert.fail),/Nyr TCP/)
+ assert.throws(()=>repairNyr({...x,proto:'udp'},assert.fail),/Nyr TCP/)
+ checkNyrTcp(x,(bin,...args)=>{
+   if(bin==='ss')return 'LISTEN 0 32 0.0.0.0:2083 0.0.0.0:* users:(("openvpn",pid=123,fd=6))'
+   assert.equal(args.at(-1),'2083')
+ })
+ assert.equal(api(a.issued,{action:'repairNyr',...tcp}).error,'Forbidden')
+ assert.match(call('repairNyr',{...tcp,slot:9}).error,/Nyr TCP/)
+ console.log('Nyr localhost repair, rollback and isolation passed')
+}

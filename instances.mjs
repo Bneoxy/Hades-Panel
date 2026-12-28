@@ -130,3 +130,29 @@ export function rebind(old,next,commit,io=fs,apply=service,exec=run){
   throw Error('Could not apply endpoint. Previous settings restored.')
  }
 }
+
+export function checkNyrTcp(x,exec=run){
+ const port=String(x.port)
+ const lines=exec('ss','-Hlnpt4','sport = :'+port)
+ if(!lines.split('\n').some(line=>line.includes('"openvpn"')&&line.trim().split(/\s+/)[3]==='0.0.0.0:'+port))
+   throw Error('OpenVPN wildcard listener not found')
+ // The bundled Node runtime also works on hosts without netcat.
+ exec(process.execPath,'-e',`
+   const socket=require('node:net').connect(+process.argv[1],'127.0.0.1')
+   socket.setTimeout(1800,()=>process.exit(1))
+   socket.on('error',()=>process.exit(1)).on('connect',()=>socket.destroy())
+ `,port)
+}
+
+export function repairNyr(x,save,io=fs,apply=service,probe=checkNyrTcp){
+ if(!x?.enabled||x.proto!=='tcp'||x.tuning!=='nyr')throw Error('Select an active Nyr TCP inbound')
+ const path='/etc/openvpn/server/hades'+x.slot+'.conf'
+ const body=io.readFileSync(path,'utf8')
+ if(!managedConfig(body,x))throw Error('Configuration conflict')
+ if(x.binding==='all'&&!/^local /m.test(body)){
+   try{probe(x);return false}catch{}
+ }
+ io.writeFileSync(path+'.bak',body,{mode:0o600})
+ rebind(x,{...x,binding:'all'},()=>{probe(x);save()},io,apply)
+ return true
+}

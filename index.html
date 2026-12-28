@@ -178,7 +178,7 @@ function render(){
   $('routes').innerHTML='<table><thead><tr><th>Inbound</th><th>Protocol</th><th>Port</th><th>Tunneled domain</th><th>DNS</th><th>VPN subnet</th><th>Status</th><th>Online</th><th>Actions</th></tr></thead><tbody>'+instances.map(x=>{
     const connected=data.users.filter(u=>u.connections.includes(x.proto+'/'+x.port)).length
     const action=(a,label)=>'<button data-slot="'+x.slot+'" data-op="'+a+'">'+label+'</button>'
-    return '<tr><td>'+(x.slot===8?'Primary':'Inbound '+x.slot)+'<small>'+(x.binding==='all'?'All interfaces':'Route address')+' / '+modes[x.tuning||'standard'][0]+'</small></td><td>'+protocolLabel(x)+'</td><td>'+x.port+'</td><td class=domain>'+esc(x.tunnel||'Original address')+'</td><td>'+esc(x.dns).replace(/^vps:/,'VPS<br>').replace(',','<br>')+'</td><td>10.'+x.slot+'.0.0/24</td><td><span class="badge '+x.health+'">'+x.health+'</span></td><td>'+(x.health==='Unknown'?'&mdash;':connected)+'</td><td>'+action('edit','Edit')+action('toggle',x.enabled?'Stop':'Start')+(x.slot===8?'':action('remove','Remove'))+'</td></tr>'
+    return '<tr><td>'+(x.slot===8?'Primary':'Inbound '+x.slot)+'<small>'+(x.binding==='all'?'All interfaces':'Route address')+' / '+modes[x.tuning||'standard'][0]+'</small></td><td>'+protocolLabel(x)+'</td><td>'+x.port+'</td><td class=domain>'+esc(x.tunnel||'Original address')+'</td><td>'+esc(x.dns).replace(/^vps:/,'VPS<br>').replace(',','<br>')+'</td><td>10.'+x.slot+'.0.0/24</td><td><span class="badge '+x.health+'">'+x.health+'</span></td><td>'+(x.health==='Unknown'?'&mdash;':connected)+'</td><td>'+action('edit','Edit')+(x.enabled&&x.tuning==='nyr'&&x.proto==='tcp'?action('repair','Fix localhost'):'')+action('toggle',x.enabled?'Stop':'Start')+(x.slot===8?'':action('remove','Remove'))+'</td></tr>'
   }).join('')+'</tbody></table>'
  }
  $('tabs').lastElementChild.hidden=!root
@@ -298,11 +298,20 @@ $('createInbound').onsubmit=async e=>{
  if(await api('port',{dns,binding,tuning,proto:transport,port:+$('portNumber').value,tunnel:$('tunnel').value,editInbound:!!editingInbound,previousProto:editingInbound?.proto,previousPort:editingInbound?.port,slot:editingInbound?.slot}))$('inbound').close()
  else $('inboundError').textContent=$('error').textContent||'Please retry.'
 }
-$('routes').onclick=e=>{
+$('routes').onclick=async e=>{
  const {slot,op}=e.target.dataset
  const x=data.instances.find(i=>i.slot===Number(slot))
  if(!x||!op||!data.root)return
  if(op==='edit')return openInbound(x)
+ if(op==='repair'){
+   if(!confirm('Check Nyr TCP port '+x.port+' and bind to all IPv4 interfaces if needed? This can expose the port on other networks and reconnect customers on this inbound.'))return
+   try{
+     const result=await request('repairNyr',{slot:x.slot,proto:x.proto,port:x.port})
+     await api()
+     alert((result.changed?'Repaired. ':'Already working. ')+'TCP connection to 127.0.0.1:'+x.port+' succeeded.')
+   }catch(err){alert(err.message)}
+   return
+ }
  if(confirm(e.target.textContent+' '+protocolLabel(x)+' / '+x.port+' for all customers?'))api('port',{port:x.port,proto:x.proto,[op]:true})
 }
 $('list').onclick=e=>{const {id,action}=e.target.dataset;if(action)customerAction(id,action,e.target.textContent)}
