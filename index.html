@@ -101,7 +101,7 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <label class=endpointField>Protocol<select id=protocol><option value=tcp>TCP</option><option value=udp>UDP</option><option value=nyr>Nyr</option></select></label>
 <label id=nyrField hidden>Transport<select id=nyrTransport><option value=tcp>TCP</option><option value=udp>UDP</option></select></label>
 <label class=endpointField>Port<input required type=number min=1 max=65535 id=portNumber placeholder=1194></label>
-<label>Listen on<select id=binding><option value=route>VPS route address</option><option value=all>All interfaces (Backhaul)</option></select></label>
+<label>Listen on<select id=binding><option value=route>VPS route address</option><option value=all selected>All interfaces (Backhaul)</option></select></label>
 <small>All interfaces includes localhost and other networks. Check your firewall.</small>
 <label id=performanceField>Performance<select id=tuning></select></label><small id=tuningHint></small>
 <label>DNS servers<select id=dns><option value="vps">Default VPS DNS</option><option value="1.1.1.1,1.0.0.1">Cloudflare</option><option value="8.8.8.8,8.8.4.4">Google</option><option value="9.9.9.9,149.112.112.112">Quad9</option><option value="208.67.222.222,208.67.220.220">OpenDNS</option><option value="95.85.95.85,2.56.220.2">Gcore</option><option value="94.140.14.14,94.140.15.15">AdGuard DNS</option><option value="custom">Custom IPv4</option></select></label>
@@ -251,7 +251,7 @@ $('tabs').onclick=e=>{if(e.target.tagName==='BUTTON')go([...$('tabs').children].
 $('openClients').onclick=()=>go(0)
 $('openInbounds').onclick=()=>go(1)
 const modes={
- nyr:['Nyr','One connection per certificate on this inbound. TCP automatically listens on all IPv4 interfaces, including localhost for Backhaul.'],
+ nyr:['Nyr','One connection per certificate on this inbound. Choose All interfaces for localhost forwarding.'],
  standard:['Standard','Use OpenVPN defaults.'],
  latency:['Low latency','Send small TCP packets immediately. Reconnect to apply.'],
  fast:['Fast I/O','Reduce UDP processing overhead on Linux.'],
@@ -259,11 +259,6 @@ const modes={
 }
 function setModes(selected='standard'){
  const nyr=$('protocol').value==='nyr'
- const auto=nyr&&$('nyrTransport').value==='tcp'
- const bind=$('binding')
- if(auto&&!bind.disabled){bind.previous=bind.value;bind.value='all'}
- if(!auto&&bind.disabled)bind.value=bind.previous||'route'
- bind.disabled=auto
  $('nyrField').hidden=!nyr
  $('performanceField').hidden=nyr
  const keys=nyr?['nyr']:$('protocol').value==='tcp'?['standard','latency']:['standard','fast','small']
@@ -283,8 +278,7 @@ function openInbound(x=null){
  $('inboundTitle').textContent=x?'Edit inbound':'Add inbound'
  $('submitInbound').textContent=x?'Save changes':'Add inbound'
  if(x){$('protocol').value=x.tuning==='nyr'?'nyr':x.proto;$('nyrTransport').value=x.proto;$('portNumber').value=x.port;$('tunnel').value=x.tunnel||''}
- $('binding').disabled=false
- $('binding').value=x?.binding||'route'
+ $('binding').value=x?.binding||'all'
  setModes(x?.tuning)
  const dns=x?.dns||'vps'
  $('dns').value=dns.startsWith('vps:')?'vps':dns

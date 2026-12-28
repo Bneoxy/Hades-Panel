@@ -111,12 +111,9 @@ export function main(test=false){
    return '1.1.1.1,1.0.0.1'
  }
  if(!db.prepare('SELECT 1 FROM instances WHERE slot=8').get())
-   db.prepare('INSERT INTO instances(slot,proto,port,enabled,dns) VALUES(8,?,?,1,?)').run(proto,primary,defaultDns())
+   db.prepare("INSERT INTO instances(slot,proto,port,enabled,dns,binding) VALUES(8,?,?,1,?,'all')").run(proto,primary,defaultDns())
  if(db.prepare("SELECT 1 FROM instances WHERE dns='vps'").get())
    db.prepare("UPDATE instances SET dns=? WHERE dns='vps'").run(defaultDns())
- // Normalize existing Nyr TCP listeners before generating their managed files.
- db.exec("UPDATE instances SET binding='all' WHERE tuning='nyr' AND proto='tcp' AND binding='route'")
- const listenerBinding=(transport,mode,value)=>transport==='tcp'&&mode==='nyr'?'all':value
  initInboundDomains(db)
  const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all().map(row=>({...row,...network}))
  const setHost=(slot,host)=>db.prepare('INSERT OR REPLACE INTO inbound_domains VALUES(?,?)').run(slot,host)
@@ -363,7 +360,7 @@ export function main(test=false){
  if(!old||old.proto!==p.previousProto||old.port!==p.previousPort)return {error:'Inbound changed. Refresh and retry.'}
  if(endpoint&&endpoint.slot!==old.slot)return {error:'Endpoint exists'}
  const tuning=p.tuning??(protocol===old.proto?old.tuning:'standard')
- const binding=listenerBinding(protocol,tuning,p.binding??old.binding)
+ const binding=p.binding??old.binding
  if(endpoint&&binding===old.binding&&tuning===old.tuning&&(p.dns===undefined||dns===old.dns))setHost(old.slot,tunnel)
  else{
  const next={...old,proto:protocol,port,binding,tuning,dns:p.dns===undefined?old.dns:dns}
@@ -406,7 +403,7 @@ export function main(test=false){
  const slot=Array.from({length:200},(_,i)=>i+9).find(n=>!instances().some(x=>x.slot===n))
  if(!slot||!demo&&!available(slot,protocol,port))return {error:'Port or subnet busy'}
  if(p.dns===undefined)dns=defaultDns()
- const tuning=p.tuning??'standard',binding=listenerBinding(protocol,tuning,p.binding??'route')
+ const tuning=p.tuning??'standard',binding=p.binding??'all'
  const enabled=p.enabled===0?0:1
  if(!demo&&enabled)service({...network,slot,proto:protocol,port,dns,binding,tuning},'start')
  db.exec('BEGIN IMMEDIATE')
