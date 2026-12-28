@@ -110,7 +110,7 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <p id=inboundError class=warn role=alert></p>
 <div class=formActions><button type=button id=cancelInbound>Cancel</button><button id=submitInbound class=primary>Add inbound</button></div></form></dialog>
 <button id=transfer hidden>Backup &amp; restore</button><section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
-<dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><fieldset id=assignments><legend>Allowed inbounds</legend><small>Choose one or more. Connections share this client's usage and session limits.</small><div id=choices></div></fieldset><label>Total data in GB · 0 for unlimited<input type=number min=0 step=any required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=any required id=hours></label><label>Max simultaneous connections (0 = unlimited)<input type=number min=0 max=65535 step=1 required id=maxConnections></label><label>Expires at your local time · optional<input type=datetime-local id=exp></label><p id=clientError role=alert></p><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
+<dialog id=edit><form id=plan><h2>Customer plan</h2><label>Customer name<input required maxlength=60 id=customer></label><fieldset id=assignments><legend>Allowed inbounds</legend><small>Choose one or more. Connections share this client's usage and session limits.</small><div id=choices></div></fieldset><label>Total data in GB · 0 for unlimited<input type=number min=0 step=any required id=gb></label><label>Connected hours · 0 for unlimited<input type=number min=0 step=any required id=hours></label><label>Max simultaneous connections (0 = unlimited)<input type=number min=0 max=65535 step=1 required id=maxConnections></label><label>Days from now · 0 for no expiry<input type=number min=0 step=1 max=36500 id=exp><small id=expiryHint></small></label><p id=clientError role=alert></p><button type=button id=cancel>Cancel</button><button class=primary>Save plan</button></form></dialog>
 
 <script>
 const $=id=>document.getElementById(id),esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),size=n=>(n/1e9).toFixed(3)+' GB'
@@ -218,15 +218,16 @@ function edit(u={}){
  $('maxConnections').value=u.maxConnections??1
  $('clientError').textContent=''
  editing=u.id||'';$('customer').value=u.name||'';$('gb').value=(u.cap||0)/1e9;$('hours').value=u.hours||0
- const date=new Date(u.exp*1000)
- $('exp').value=u.exp?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16):''
+ $('exp').value=u.id?'':'0'
+ $('exp').placeholder=u.id?'Keep current expiry':'0'
+ $('expiryHint').textContent=u.id?(u.exp?'Current expiry: '+new Date(u.exp*1000).toLocaleString():'No expiry')+'. Leave blank to keep it.':'Starts when you save, even while offline.'
  $('edit').showModal()
 }
 $('add').onclick=()=>edit()
 $('cancel').onclick=()=>$('edit').close()
 
 
-$('plan').onsubmit=async e=>{e.preventDefault();const inbounds=[...$('choices').querySelectorAll('input:checked')].map(x=>x.value);if(!inbounds.length)return alert('Choose at least one inbound.');if(await api('save',{id:editing,inbounds,name:$('customer').value,maxConnections:+$('maxConnections').value,gb:+$('gb').value,hours:+$('hours').value,exp:$('exp').value?+new Date($('exp').value)/1000:0}))$('edit').close();else $('clientError').textContent=$('error').textContent}
+$('plan').onsubmit=async e=>{e.preventDefault();const inbounds=[...$('choices').querySelectorAll('input:checked')].map(x=>x.value);if(!inbounds.length)return alert('Choose at least one inbound.');if(await api('save',{id:editing,inbounds,name:$('customer').value,maxConnections:+$('maxConnections').value,gb:+$('gb').value,hours:+$('hours').value,expiryDays:$('exp').value===''?null:+$('exp').value}))$('edit').close();else $('clientError').textContent=$('error').textContent}
 function endpoint(){return data.instances.find(x=>x.slot===+$('ports').value)}
 const pages=['/clients','/inbounds','/traffic','/activity','/dashboard']
 function route(){

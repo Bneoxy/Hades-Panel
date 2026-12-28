@@ -1,4 +1,4 @@
-# 0.11.0-alpha · integration pending
+# 0.11.1-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -58,3 +58,5 @@ Reverted the TCP_NODELAY push, matched the firewall interface to route lookup an
 VPS DNS migration and malformed resolver tests added. Backhaul routing and live VPS resolution unverified.
 
 Listener binding and performance options checked via generated configurations, in-memory edits and backup restore. No live throughput or latency measurement, Linux upgrade or browser verification.
+
+Client plans accept whole days from save time. Live browser and VPS verification pending.

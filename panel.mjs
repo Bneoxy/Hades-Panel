@@ -401,7 +401,13 @@ export function main(test=false){
  }
  }
  if(root&&p.action==='save'){
- const {name,gb,hours,exp}=p
+ const {name,gb,hours,expiryDays}=p
+ let exp=p.exp
+ if(expiryDays===null)exp=u?.exp??0
+ else if(expiryDays!==undefined){
+   if(!Number.isSafeInteger(expiryDays)||expiryDays<0||expiryDays>36500)return {error:'Enter whole days from 0 to 36500'}
+   exp=expiryDays?now()+86400*expiryDays:0
+ }
  const maxConnections=p.maxConnections??u?.maxConnections??1
  if(!Number.isSafeInteger(maxConnections)||maxConnections<0||maxConnections>65535)return {error:'Connection limit must be a whole number from 0 to 65535'}
  if(typeof name!=='string'||!name.trim()||name.length>60||![gb,hours,exp].every(n=>Number.isFinite(n)&&n>=0)||gb>1e6||hours>1e6||!Number.isInteger(exp))return {error:'Invalid plan'}

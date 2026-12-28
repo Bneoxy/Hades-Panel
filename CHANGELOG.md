@@ -1,5 +1,9 @@
 # 0.11.0-alpha
 
+## 0.11.1-alpha
+
+Set expiry in days from save time. Leave blank on edit to preserve the deadline or enter zero to remove it.
+
 Per-inbound listening address, optional TCP and UDP performance modes, and migration for existing Backhaul listeners.
 
 # 0.10.4-alpha

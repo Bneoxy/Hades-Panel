@@ -11,6 +11,16 @@ const plan={name:'Trial',gb:20,exp:0,hours:10}
 const first=await api('save',plan)
 assert.ok(first.demo)
 const id=(await api('list',{},first.issued)).users[0].id
+const start=Math.floor(Date.now()/1000)
+await api('save',{...plan,id,expiryDays:30})
+const expiry=()=>one(id).exp
+const deadline=expiry()
+assert.ok(deadline>=start+30*86400&&deadline<=Math.floor(Date.now()/1000)+30*86400)
+await api('save',{...plan,id,expiryDays:null})
+assert.equal(expiry(),deadline)
+assert.ok((await api('save',{...plan,id,expiryDays:1.5})).error)
+await api('save',{...plan,id,expiryDays:0})
+assert.equal(expiry(),0)
 const second=await api('save',{...plan,name:'Second'})
 const other=(await api('list',{},second.issued)).users[0].id
 const denied=await api('delete',{id:other},first.issued)

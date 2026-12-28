@@ -1,4 +1,4 @@
-# Hades Panel · 0.11.0-alpha
+# Hades Panel · 0.11.1-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
