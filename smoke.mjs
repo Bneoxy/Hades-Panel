@@ -347,3 +347,18 @@ import {repairNyr,checkNyrTcp} from './instances.mjs'
  assert.match(call('repairNyr',{...tcp,slot:9}).error,/Nyr TCP/)
  console.log('Nyr localhost repair, rollback and isolation passed')
 }
+
+{
+ const sim=main(true)
+ const add=p=>sim.api(sim.admin,{action:'port',binding:'route',tuning:'nyr',...p}).instances.at(-1)
+ for(const port of [1193,2083]){
+   const x=add({proto:'tcp',port})
+   assert.equal(x.binding,'all')
+   assert.doesNotMatch(config({...x,local:'192.0.2.1'}),/^local /m)
+   assert.ok(managedConfig(config({...x,local:'192.0.2.1',binding:'route'}),x))
+   assert.equal(add({proto:'tcp',port,slot:x.slot,editInbound:true,previousProto:'tcp',previousPort:port}).binding,'all')
+ }
+ assert.equal(add({proto:'udp',port:1193}).binding,'route')
+ assert.equal(add({proto:'tcp',port:443,tuning:'standard'}).binding,'route')
+ console.log('Automatic Nyr TCP binding and migration compatibility passed')
+}

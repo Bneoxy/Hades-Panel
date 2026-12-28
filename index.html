@@ -251,7 +251,7 @@ $('tabs').onclick=e=>{if(e.target.tagName==='BUTTON')go([...$('tabs').children].
 $('openClients').onclick=()=>go(0)
 $('openInbounds').onclick=()=>go(1)
 const modes={
- nyr:['Nyr','One connection per certificate on this inbound. For Backhaul forwarding to localhost, choose All interfaces.'],
+ nyr:['Nyr','One connection per certificate on this inbound. TCP automatically listens on all IPv4 interfaces, including localhost for Backhaul.'],
  standard:['Standard','Use OpenVPN defaults.'],
  latency:['Low latency','Send small TCP packets immediately. Reconnect to apply.'],
  fast:['Fast I/O','Reduce UDP processing overhead on Linux.'],
@@ -259,6 +259,11 @@ const modes={
 }
 function setModes(selected='standard'){
  const nyr=$('protocol').value==='nyr'
+ const auto=nyr&&$('nyrTransport').value==='tcp'
+ const bind=$('binding')
+ if(auto&&!bind.disabled){bind.previous=bind.value;bind.value='all'}
+ if(!auto&&bind.disabled)bind.value=bind.previous||'route'
+ bind.disabled=auto
  $('nyrField').hidden=!nyr
  $('performanceField').hidden=nyr
  const keys=nyr?['nyr']:$('protocol').value==='tcp'?['standard','latency']:['standard','fast','small']
@@ -266,7 +271,7 @@ function setModes(selected='standard'){
  $('tuning').value=nyr?'nyr':keys.includes(selected)?selected:'standard'
  $('tuningHint').textContent=modes[$('tuning').value][1]
 }
-$('protocol').onchange=()=>setModes()
+$('nyrTransport').onchange=$('protocol').onchange=()=>setModes()
 $('tuning').onchange=()=>{$('tuningHint').textContent=modes[$('tuning').value][1]}
 let editingInbound=null
 $('dns').onchange=()=>{$('dnsFields').hidden=$('dns').value!=='custom';$('vpsHint').hidden=$('dns').value!=='vps'}
@@ -278,6 +283,7 @@ function openInbound(x=null){
  $('inboundTitle').textContent=x?'Edit inbound':'Add inbound'
  $('submitInbound').textContent=x?'Save changes':'Add inbound'
  if(x){$('protocol').value=x.tuning==='nyr'?'nyr':x.proto;$('nyrTransport').value=x.proto;$('portNumber').value=x.port;$('tunnel').value=x.tunnel||''}
+ $('binding').disabled=false
  $('binding').value=x?.binding||'route'
  setModes(x?.tuning)
  const dns=x?.dns||'vps'
