@@ -23,3 +23,18 @@ On a disposable two-server setup verify the forwarded HTTPS listener and its
 admin-action rejection; then exercise download/re-import through the public port
 without VPN. Verify certificate renewal, backup and rollback, and all existing VPN
 inbounds remain usable.
+
+## Automatic subscription relay
+
+Run `npm run test:relay` with Python 3.11+, Node 24+ and OpenSSL. Fixtures
+exercise loopback mapping preservation, reservations, health response validation,
+nginx allowlisting, backend TLS creation and matching HMAC implementations.
+On two disposable Linux hosts install matching BackPack versions, create two TCP
+reverse tunnels, set up a trusted relay hostname and install upgraded Hades.
+Confirm distinct stable public ports, that admin and relay-control routes are
+not accessible via either public port, and that profile downloads work on an
+external client without a VPN. Stop/restart each tunnel, rotate the relay TLS
+certificate, reboot both hosts, verify allocations are retained, and confirm
+existing VPN listener ports and customer usage are unchanged. Test a port
+collision, expired certificate, wrong token, manual endpoint override and
+disallowed tunnel. Live validation is not part of offline tests.

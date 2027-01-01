@@ -22,7 +22,7 @@ case ${answer,,} in yes|y) ;; *) exit 0;; esac
 backup=$(mktemp -d "$home/previous.XXXXXXXX")
 if [[ -f $app/vpn.jpg ]]; then cp "$app/vpn.jpg" "$backup/"; fi
 if [[ -f $app/subscriptions.mjs ]]; then cp "$app/subscriptions.mjs" "$backup/"; fi
-for module in certificates.mjs subscription-edge.mjs; do
+for module in certificates.mjs subscription-edge.mjs relay-auth.mjs relay-manager.py; do
   if [[ -f $app/$module ]]; then cp "$app/$module" "$backup/"; fi
 done
 cp "$app"/{firewall,hook,panel.mjs,instances.mjs,index.html} /usr/local/bin/hades "$backup/"
@@ -38,7 +38,7 @@ restore() {
   echo 'Restoring previous panel files' >&2
   if [[ -f $backup/vpn.jpg ]]; then install -m 644 "$backup/vpn.jpg" "$app/"; fi
   if [[ -f $backup/subscriptions.mjs ]]; then install -m 644 "$backup/subscriptions.mjs" "$app/"; fi
-  for module in certificates.mjs subscription-edge.mjs; do
+  for module in certificates.mjs subscription-edge.mjs relay-auth.mjs relay-manager.py; do
     if [[ -f $backup/$module ]]; then install -m 644 "$backup/$module" "$app/"; else rm -f "$app/$module"; fi
   done
   install -m 644 "$backup"/{panel.mjs,instances.mjs,index.html} "$app/"
@@ -67,7 +67,7 @@ check_listeners(){
   done
 }
 trap restore ERR
-install -m 644 settings.mjs runtime.sh index.html vpn.jpg instances.mjs subscriptions.mjs subscription-edge.mjs certificates.mjs panel.mjs "$app/"
+install -m 644 settings.mjs runtime.sh index.html vpn.jpg instances.mjs subscriptions.mjs subscription-edge.mjs certificates.mjs relay-auth.mjs relay-manager.py panel.mjs "$app/"
 install -m 755 firewall hook check-web "$app/"
 install -m 755 hades /usr/local/bin/hades
 systemctl restart hades

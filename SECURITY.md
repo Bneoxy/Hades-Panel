@@ -20,3 +20,16 @@ Automatic recovery verifies the active CA and CRL. It never rotates the CA or
 overwrites an existing certificate/key pair. Absent identities can be issued only
 when no record or partial files exist; revoked or inconsistent identities require
 manual recovery. Back up the entire PKI and database together.
+
+The automatic relay is an explicit gateway-side opt-in for selected BackPack
+tunnel names or prefixes. Treat the gateway as trusted: it terminates browser
+TLS and handles subscription bearer credentials. It authenticates the backend
+through the existing BackPack secret (domain-separated HMAC, nonce, short time
+window, proof bound to TLS fingerprint), then verifies pinned backend TLS.
+Keep unique random BackPack tokens, root-only relay state and config backups.
+Do not expose the loopback forwarding range or Kharej relay listener. The
+public proxy must not be used for administrator routes or control messages.
+Existing manual subscriptions take priority. A lost or expired lease blocks new
+automatic links; the local health check does not attest to public DNS, ISP or
+provider firewall reachability. Live gateway security and failure-mode testing
+remain necessary before production.

@@ -1,3 +1,4 @@
+import {relayPort} from './relay-auth.mjs'
 import {domainName} from './subscriptions.mjs'
 import {edgeHost,edgePort,edgeTls,subscriptionOrigin} from './subscription-edge.mjs'
 import {tmpdir} from 'node:os'
@@ -97,7 +98,7 @@ async function cli([op,arg,port,localPort]){
     }finally{db.close()}
     const host=edgeHost(rows,fs.readFileSync('/etc/openvpn/server/client-common.txt','utf8'),c,port||'auto')
     const external=edgePort(arg),local=edgePort(localPort||arg)
-    if(local===c.port||rows.some(x=>x.port===local&&x.proto==='tcp'))throw Error('Local subscription port conflicts with a panel or VPN listener')
+    if(local===relayPort||local===c.port||rows.some(x=>x.port===local&&x.proto==='tcp'))throw Error('Local subscription port conflicts with a panel or VPN listener')
     if(local!==old.subscription?.localPort&&execFileSync('ss',['-Hlnt','sport = :'+local],{encoding:'utf8'}).trim())throw Error('Local TCP port already in use')
     c.subscription={host,publicPort:external,localPort:local}
     edgeTls(c)
@@ -109,12 +110,21 @@ async function cli([op,arg,port,localPort]){
   }
   if(op==='subscription-status'){
     if(!c.subscription){
+      try{
+        const r=JSON.parse(fs.readFileSync('/var/lib/hades/relay-status.json','utf8'))
+        if(r.until>Math.floor(Date.now()/1000)){
+          console.log('Automatic subscription URL: https://'+r.host+':'+r.port+'/')
+          console.log('BackPack relay verified recently. Test from a customer network.')
+          return
+        }
+      }catch{}
+      console.log('Automatic relay waiting for an authenticated Iran relay (local TCP '+relayPort+').')
       const db=new DatabaseSync('/var/lib/hades/db',{readOnly:true})
       try{
         const rows=db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot)").all()
         console.log('Detected tunnel host: '+edgeHost(rows,fs.readFileSync('/etc/openvpn/server/client-common.txt','utf8'),c))
       }catch(err){console.log(err.message)}finally{db.close()}
-      console.log('Tunneled subscriptions are not enabled.')
+      console.log('No active automatic relay or manual subscription endpoint.')
       return
     }
     console.log('Customer URL: '+subscriptionOrigin(c.subscription)+'/')
@@ -156,7 +166,7 @@ async function cli([op,arg,port,localPort]){
     const n=Number(op==='port'?arg:port)
     if(!Number.isInteger(n)||n<1024||n>65535)throw Error('Choose a TCP port from 1024 to 65535')
     if(n===old?.port)throw Error('Already using this port')
-    if(n===old?.subscription?.localPort)throw Error('Port reserved for subscriptions')
+    if(n===relayPort||n===old?.subscription?.localPort)throw Error('Port reserved for subscriptions')
     if(fs.existsSync('/var/lib/hades/db')){
       const db=new DatabaseSync('/var/lib/hades/db',{readOnly:true})
       const conflict=db.prepare("SELECT slot FROM instances WHERE proto='tcp' AND port=?").get(n)

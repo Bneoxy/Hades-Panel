@@ -1,4 +1,4 @@
-# Hades Panel · 0.11.2-alpha
+# Hades Panel · 0.11.3-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -148,3 +148,62 @@ TCP is the default for new installs and listeners. Existing inbound protocols re
 In Inbounds > Edit, Listen on defaults to the VPS route address for new listeners. All interfaces allows local Backhaul forwarding and also accepts connections on other addresses. Review the firewall. The first upgrade preserves existing managed files without a local directive as All interfaces. The outbound NAT address is independent. Portable backups include both options.
 
 Performance defaults to Standard. TCP Low latency enables tcp-nodelay on the server and pushes it to compatible clients. UDP Fast I/O enables fast-io. UDP Smaller TCP segments applies mssfix 1360 on the server for TCP transfers inside a UDP tunnel. Try one mode at a time and compare ping under load, throughput and loss on the same connection. Changing modes restarts the running inbound. Switch back to Standard if results worsen. No client file changes are required when the protocol and endpoint stay the same.
+
+## Automatic subscription relay through BackPack (0.11.3-alpha)
+
+Set this up **once on the Iran gateway**, not on each Kharej VPS. The gateway must
+have BackPack, Python 3.11+, nginx, curl, iproute2 and OpenSSL. Use a DNS-only
+hostname resolving publicly to the gateway and a browser-trusted HTTPS certificate.
+The following example discovers existing and future tunnel names starting with
+`server-xdi`. Substitute your gateway hostname, not a Kharej panel hostname.
+
+```bash
+# Iran gateway, as root (nginx and certbot must already be installed)
+bash <(curl -fsSL https://raw.githubusercontent.com/Bneoxy/Hades-Panel/main/relay-install.sh) gateway.example.org --prefix server-xdi --issue
+```
+
+`--issue` accepts the ACME subscriber agreement and requests a standalone
+Let's Encrypt certificate (TCP 80 must be free and reachable, DNS must be correct).
+If you already have a trusted certificate, omit `--issue` and use
+`--cert /absolute/fullchain.pem --key /absolute/privkey.pem`. By default the
+installer looks in /etc/letsencrypt/live/HOST/. An IPv4 literal requires an
+existing trusted IP-address certificate. No self-signed public fallback is used.
+The same shared gateway hostname works for every Kharej; Hades does not need
+individual public certificates or direct SSH access to the gateway.
+
+On each Kharej VPS, upgrade Hades using the normal bootstrap command at the top
+of this README. No per-server subscription command, token copy or forwarding
+port input is required. Once an authenticated relay is verified, Hades generates
+new subscription links using the gateway's HTTPS address and an assigned port.
+
+- `--prefix server-xdi` matches existing and future tunnels by name; repeat it
+  or use `--tunnel NAME` for an exact name. Use `--all` only if all BackPack
+  reverse TCP tunnels on the gateway are intended for this discovery.
+- Enable the public **TCP 28000–28999** range in the Iran gateway's provider and
+  host firewall. The manager selects unused ports and retains assignments in
+  /var/lib/hades-relay/allocations.json. Do not expose TCP 30000–30999, which
+  are loopback-only BackPack mappings. Kharej TCP 18787 is loopback-only and
+  reserved for this listener. Existing VPN ports and admin panel addresses
+  are unchanged. Adding a mapping can reconnect that selected tunnel once.
+- A separate nginx service serves subscription pages, authenticated profile
+  downloads and cached client installers; admin endpoints are blocked.
+  The gateway verifies the backend via a challenge using the existing
+  BackPack secret, then pins its TLS certificate. It never needs a Hades
+  administrator password. TLS certificates and token material are not printed.
+- Automatic link creation waits for a verified lease if a BackPack client
+  is configured. A previously configured manual subscription endpoint takes
+  precedence; disable only that manual setting with `sudo hades subscription disable`
+  to use automatic mode. Copy new links from the panel; old tokens are preserved
+  but previously shared direct URLs do not change automatically.
+- Gateway status: `journalctl -u hades-relay-sync.service -n 40 --no-pager`.
+  Kharej status: `sudo hades subscription status`. Before sharing, open the
+  generated link and verify a profile download on a client without the VPN.
+  Local health verification cannot prove reachability from customer ISPs.
+- The manager only changes recognized TCP-only reverse BackPack configurations
+  with no PROXY header. It validates the modified file before replacing it and
+  keeps root-only backups. Keep the allocation database and the TLS state in
+  your gateway backups. If you stop the automation, disable the timer and proxy
+  services; remove only the added loopback mappings after reviewing the backups.
+- Renew the gateway's trusted certificate using your normal ACME renewal
+  workflow; the manager detects certificate changes. Keep the gateway hostname
+  stable. Testing on a disposable Linux gateway is recommended before production.

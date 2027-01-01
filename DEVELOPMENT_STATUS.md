@@ -1,4 +1,4 @@
-# 0.11.2-alpha · integration pending
+# 0.11.3-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -79,3 +79,10 @@ DNS drift recognition and missing certificate/bundle recovery passed offline tes
 using a real temporary OpenSSL CA and CRL. Privilege/role checks and TLS host/trust
 validation passed offline. Live Easy-RSA recovery, complete HTTPS listener with
 BackPack forwarding, reboot, upgrade and end-to-end OpenVPN tests remain pending.
+
+Automatic gateway provisioning is implemented for opted-in BackPack TCP reverse
+tunnels. Local tests cover port allocation, TOML preservation, HMAC domain
+separation, fingerprint binding, replay rejection, lease expiry and generated
+nginx route restrictions. Full nginx/systemd/BackPack hot reload, ACME,
+external client access and multi-host failure recovery require live Linux tests.
+Existing DNS conflict and certificate recovery features remain in place.

@@ -147,7 +147,7 @@ case "${cmd,,}" in
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
   done;;
- version) echo '0.11.2-alpha';;
+ version) echo '0.11.3-alpha';;
  diagnose)
   "$0" version
   sysctl net.ipv4.ip_forward net.ipv6.conf.all.forwarding || true

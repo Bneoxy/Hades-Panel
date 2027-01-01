@@ -1,3 +1,9 @@
+# 0.11.3-alpha
+
+- Add a one-time Iran subscription HTTPS gateway with automatic per-tunnel port allocation, authenticated BackPack discovery and persistent public URLs.
+- Hades uses verified automatic links without per-Kharej forwarding configuration; manual overrides and safe DNS/PKI fixes are preserved.
+- Add relay authentication, config preservation and routing tests. Live multi-host integration remains pending.
+
 # 0.11.2-alpha
 
 - Optional subscription-only loopback HTTPS listener, endpoint discovery from configured VPN inbounds, separate public forwarding port, and IPv4 endpoint support.

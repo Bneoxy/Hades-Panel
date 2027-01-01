@@ -4,6 +4,7 @@ import {loadSettings,sessions,panelOrigin} from './settings.mjs'
 import {available,service,rebind,repairNyr,vpsDns,routes,reconciledDns} from './instances.mjs'
 import {clientBundle} from './certificates.mjs'
 import {edgeTls,edgeAllowed,subscriptionOrigin} from './subscription-edge.mjs'
+import {relayPort,relayClients,localRelayTls,relayControl} from './relay-auth.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
 import http from 'node:http'
@@ -29,7 +30,7 @@ function web(tls){
  const attempts=new Map()
  const pending=new Map(), html=read('index.html')
  process.on('message',({id,result})=>pending.get(id)?.(result))
- const serve=async(req,res,edge=false)=>{
+ const serve=async(req,res,edge=false,relay=false)=>{
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
@@ -63,7 +64,8 @@ function web(tls){
  }
  if(req.url==='/health'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(edge?{ok:true,subscription:true}:{ok:true}))}
  if((edge?req.url==='/':['/','/dashboard','/clients','/inbounds','/traffic','/activity'].includes(req.url))&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(edge?html.replace('<script>','<script>globalThis.subscriptionOnly=true;'):html)}
- if(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization||pending.size>100)return res.writeHead(403).end()
+ const control=relay&&req.url==='/relay-control'&&req.method==='POST'
+ if((!control&&(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization))||pending.size>100)return res.writeHead(403).end()
  try{
  if(attempts.size>5000)attempts.clear()
  const source=(edge?'subscription:':'panel:')+req.socket.remoteAddress, minute=Math.floor(Date.now()/60000)
@@ -73,29 +75,31 @@ function web(tls){
  let body=''
  for await(const chunk of req){body+=chunk;if(body.length>145000)throw Error()}
  const p=JSON.parse(body)
- if(edge&&!edgeAllowed(req.headers.authorization,p))return res.writeHead(403).end(JSON.stringify({error:'Forbidden'}))
+ if(!control&&edge&&!edgeAllowed(req.headers.authorization,p))return res.writeHead(403).end(JSON.stringify({error:'Forbidden'}))
  const id=token()
  const result=await new Promise(resolve=>{
  const timer=setTimeout(()=>{pending.delete(id);resolve({error:'Timeout'})},30000)
  pending.set(id,x=>{clearTimeout(timer);pending.delete(id);resolve(x)})
- process.send({id,key:req.headers.authorization,p,edge})
+ process.send({id,key:req.headers.authorization,p,edge,control})
  })
  if(result.error?.startsWith('Invalid'))attempts.set(source,{minute,n:count?.minute===minute?count.n+1:1})
  res.setHeader('Content-Type','application/json')
  res.end(JSON.stringify(result))
  }catch{res.writeHead(400).end()}
  }
- const listener=(pair,edge=false)=>{
-   const handler=(req,res)=>serve(req,res,edge)
+ const listener=(pair,edge=false,relay=false)=>{
+   const handler=(req,res)=>serve(req,res,edge,relay)
    const server=pair?https.createServer({key:pair.key,cert:pair.cert,minVersion:'TLSv1.2'},handler):http.createServer(handler)
    server.requestTimeout=15000
    server.headersTimeout=10000
    server.maxConnections=150
+   if(relay)server.on('error',()=>{console.error('Automatic subscription relay listener unavailable');process.send({relayFailed:true})})
    server.listen(pair?.port||8787,edge||!pair?'127.0.0.1':'0.0.0.0')
    return server
  }
  const server=listener(tls)
  const edge=tls?.edge?listener(tls.edge,true):null
+ if(tls?.relay)listener(tls.relay,true,true)
  if(tls)process.on('message',msg=>{
   if(msg.renew)server.setSecureContext(msg.renew)
   if(edge&&msg.edgeRenew)edge.setSecureContext(msg.edgeRenew)
@@ -110,6 +114,7 @@ export function main(test=false){
  const auth=demo?null:sessions(settings)
  let subscription=null
  if(settings?.subscription)try{subscription=edgeTls(settings)}catch(err){console.error('Subscription endpoint unavailable:',err.message)}
+ let relay=null, relayTls=null, candidates=[]
  const admin=test||!demo?token():read(home+'admin').trim()
  if(demo&&!test)console.log('Demo http://127.0.0.1:8787',admin)
  const db=new DatabaseSync(test?":memory:":home+'db')
@@ -150,6 +155,22 @@ export function main(test=false){
    db.prepare("UPDATE instances SET dns=? WHERE dns='vps'").run(defaultDns())
  initInboundDomains(db)
  const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all().map(row=>({...row,...network}))
+ if(!demo){
+  fs.rmSync(home+'relay-status.json',{force:true})
+  const refresh=()=>{const found=relayClients();if(found)candidates=found}
+  refresh()
+  setInterval(refresh,30000).unref()
+  if(settings.port!==relayPort&&settings.subscription?.localPort!==relayPort&&!instances().some(x=>x.proto==='tcp'&&x.port===relayPort)){
+   try{
+    relayTls=localRelayTls(home)
+    const status=home+'relay-status.json'
+    relay=relayControl({cert:relayTls.cert,clients:()=>candidates,persist:value=>{
+     fs.writeFileSync(status+'.new',JSON.stringify(value),{mode:0o600})
+     fs.renameSync(status+'.new',status)
+    }})
+   }catch{console.error('Automatic subscription relay TLS unavailable')}
+  }else if(candidates.length)console.error('Automatic subscription relay TCP port '+relayPort+' is already reserved')
+ }
  // Reconcile known, structurally intact DNS edits; do not adopt arbitrary configs.
  function syncDns(x){
   if(demo)return x
@@ -355,7 +376,9 @@ export function main(test=false){
    if(!u)return {error:'Customer unavailable'}
    if(p.action==='replaceProfile')return links.replace(u.id,p.profile)
    if(settings?.subscription&&(!subscription||Date.parse(new X509Certificate(subscription.cert).validTo)<=Date.now()))return {error:'Subscription TLS unavailable. Run sudo hades subscription status.'}
-   return {origin:subscription?subscriptionOrigin(settings.subscription):settings?.domain?panelOrigin(settings):undefined,tunneled:!!subscription,link:links.issue(u.id,p.action==='rotateLink')}
+   const automatic=relay?.state()
+   if(!subscription&&candidates.length&&!automatic)return {error:'Automatic subscription relay is waiting for the Iran server. Run sudo hades subscription status.'}
+   return {origin:subscription?subscriptionOrigin(settings.subscription):automatic?'https://'+automatic.host+':'+automatic.port:settings?.domain?panelOrigin(settings):undefined,tunneled:!!(subscription||automatic),link:links.issue(u.id,p.action==='rotateLink')}
  }
  if(subscriber&&p.action==='list'){
    return {subscription:true,name:u.name,used:u.up+u.down,cap:u.cap,exp:u.exp,limit:reason(u),external:!!links.lookup(u.id)?.replacement,demo,
@@ -401,7 +424,7 @@ export function main(test=false){
  if(root&&p.action==='port'){
  let tunnel
  try{tunnel=endpointHost(p.tunnel??'')}catch{return {error:'Enter a hostname or IPv4 address without a port, or leave blank.'}}
- if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||port===settings?.subscription?.localPort||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
+ if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||port===settings?.subscription?.localPort||(!demo&&protocol==='tcp'&&port===relayPort)||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
  if(p.remove&&endpoint&&db.prepare('SELECT inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all().some(row=>allowed(row,endpoint)))return {error:'Reassign clients using this inbound before removing it.'}
  let dns=p.dns===undefined?'1.1.1.1,1.0.0.1':p.dns
  if(dns==='vps'){
@@ -558,7 +581,7 @@ export function main(test=false){
  if(test)return {admin,api,meter,one,recordStatus,admit,depart}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
  const hasEdgeListener=!!subscription
- child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port,edge:subscription}:false)
+ child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port,edge:subscription,relay:relayTls}:false)
  child.on('exit',()=>process.exit(1))
  if(settings)process.on('SIGHUP',()=>{
    try{
@@ -573,8 +596,10 @@ export function main(test=false){
     }
    }catch{console.error('Unable to reload panel certificate')}
  })
- child.on('message',async({id,key,p,edge})=>{
+ child.on('message',async({id,key,p,edge,control,relayFailed})=>{
  try{
+  if(relayFailed){relay=null;fs.rmSync(home+'relay-status.json',{force:true});return}
+  if(control)return child.send({id,result:edge&&relay?relay.handle(p):{error:'Relay unavailable'}})
   if(edge&&!edgeAllowed(key,p))return child.send({id,result:{error:'Forbidden'}})
   if(auth&&p?.action==='login'){
     const result=await auth.login(p)

@@ -53,7 +53,7 @@ else
   install -m 755 "$node_binary" /opt/hades/node
 fi
 install -m 755 "$base"/{firewall,hook,check-web} /opt/hades/
-install -m 644 "$base"/{panel.mjs,subscriptions.mjs,subscription-edge.mjs,certificates.mjs,instances.mjs,index.html,vpn.jpg,settings.mjs,runtime.sh} /opt/hades/
+install -m 644 "$base"/{panel.mjs,subscriptions.mjs,subscription-edge.mjs,certificates.mjs,relay-auth.mjs,relay-manager.py,instances.mjs,index.html,vpn.jpg,settings.mjs,runtime.sh} /opt/hades/
 install -m 755 "$base/hades" /usr/local/bin/hades
 /opt/hades/node /opt/hades/settings.mjs init "$panel_ip" "$web_port"
 echo 'net.ipv4.ip_forward=1' >/etc/sysctl.d/90-hades.conf
