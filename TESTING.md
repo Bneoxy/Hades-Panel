@@ -13,3 +13,13 @@ Run bash menu-test.sh for the terminal menu fixtures.
 Run node web-test.mjs with OpenSSL on PATH. Stage web upgrade, certificate verification, login, reset and port change on a disposable Linux host.
 
 Run node subscription-test.mjs for isolated migration, backup authentication, metrics, token authorization, rotation, replacement and portal rendering. Verify real OpenVPN re-import on staging.
+
+
+Run node recovery-test.mjs (requires OpenSSL) for DNS drift recognition, endpoint
+discovery, subscription authorization, real temporary CA/client signing, certificate
+bundle reconstruction, partial/revoked identity rejection, and TLS hostname and
+trust checks. No system OpenVPN or persistent PKI changes are performed.
+On a disposable two-server setup verify the forwarded HTTPS listener and its
+admin-action rejection; then exercise download/re-import through the public port
+without VPN. Verify certificate renewal, backup and rollback, and all existing VPN
+inbounds remain usable.

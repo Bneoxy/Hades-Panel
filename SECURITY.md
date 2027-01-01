@@ -7,3 +7,16 @@ The web child runs as hadesweb. The privileged parent validates roles and execut
 Review firewall interactions, IPv6 leakage, delayed disconnects, hook identity, rate limits, key lifecycle and crash recovery before real use. Hosts without a usable IPv6 route do not tunnel IPv6. On dual-stack hosts Hades enables IPv6 forwarding and may set WAN accept_ra to 2. Review host forwarding policy. Unknown status means monitoring is unavailable. Existing clients may exceed limits during failures. No billing accuracy guarantee.
 
 Subscription links are download credentials. Their tokens and optional external files are stored in the protected SQLite database. Do not send them through public channels. External .ovpn files are limited to a supported directive subset and 64 KiB. Only use trusted files. Hades never runs uploaded profiles. Local limits gate downloads, but external servers control actual access and accounting. Public default admin credentials expose every link. Set a unique password before allowing customer access.
+
+
+The optional tunneled subscription listener binds IPv4 loopback only. Admin API calls
+are rejected there; subscription tokens are still bearer credentials, and every
+profile download remains subject to account and inbound checks. The tunnel must pass
+HTTPS through to this listener. Configure a matching trusted certificate and verify
+public access; the public entry port and its forwarding need explicit operator setup.
+Do not forward the admin panel port as a substitute.
+
+Automatic recovery verifies the active CA and CRL. It never rotates the CA or
+overwrites an existing certificate/key pair. Absent identities can be issued only
+when no record or partial files exist; revoked or inconsistent identities require
+manual recovery. Back up the entire PKI and database together.

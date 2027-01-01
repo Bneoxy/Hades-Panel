@@ -1,13 +1,13 @@
 {
   "name": "hades-panel",
   "private": true,
-  "version": "0.11.1-alpha",
+  "version": "0.11.2-alpha",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "test": "node test.mjs && node smoke.mjs && node subscription-test.mjs",
+    "test": "node test.mjs && node smoke.mjs && node subscription-test.mjs && node recovery-test.mjs",
     "demo": "node panel.mjs --demo"
   }
 }

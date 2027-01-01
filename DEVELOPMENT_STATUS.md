@@ -1,4 +1,4 @@
-# 0.11.1-alpha · integration pending
+# 0.11.2-alpha · integration pending
 
 The source and local Git repository are initialized. Account CRUD, random access keys, expiry, connected-hour and decimal GB caps, renewals, top-ups, daily usage, search, activity log and separate customer views are present. Independent TCP and UDP instance generation, systemd lifecycle, hooks, counters, certificate issue/revocation, disconnection and backup are implemented for staging.
 
@@ -71,3 +71,11 @@ Nyr TCP Fix localhost checks the IPv4 listener and loopback connection, backs up
 New TCP, UDP and Nyr listeners default to all IPv4 interfaces. Existing and explicit route bindings are preserved. Live VPS testing pending.
 
 Bootstrap caches Windows x64 OpenVPN Community and OpenVPN for Android locally. HTTPS downloads are public. Refresh with sudo bash cache-clients.sh from the repository. HTTPS and file format checks only, no independent signature verification. Live downloads pending.
+
+
+Added optional loopback subscription HTTPS listener and automatic host selection
+from configured VPN endpoints. The remote port mapping remains operator-managed.
+DNS drift recognition and missing certificate/bundle recovery passed offline tests
+using a real temporary OpenSSL CA and CRL. Privilege/role checks and TLS host/trust
+validation passed offline. Live Easy-RSA recovery, complete HTTPS listener with
+BackPack forwarding, reboot, upgrade and end-to-end OpenVPN tests remain pending.

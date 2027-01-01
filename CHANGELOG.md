@@ -1,3 +1,10 @@
+# 0.11.2-alpha
+
+- Optional subscription-only loopback HTTPS listener, endpoint discovery from configured VPN inbounds, separate public forwarding port, and IPv4 endpoint support.
+- Reconcile recognized DNS changes before managed listener operations and Nyr repair.
+- Recover missing client bundles and absent, unrecorded client certificates under the active CA; reject revoked or inconsistent PKI.
+- Keep existing subscription tokens, administrator origin, CA and user accounting intact.
+
 # 0.11.0-alpha
 
 ## 0.11.1-alpha

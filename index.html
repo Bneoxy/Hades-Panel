@@ -109,7 +109,7 @@ header b.logo{display:block;width:46px;height:46px;padding:0;flex:none;border:1p
 <label>DNS servers<select id=dns><option value="vps">Default VPS DNS</option><option value="1.1.1.1,1.0.0.1">Cloudflare</option><option value="8.8.8.8,8.8.4.4">Google</option><option value="9.9.9.9,149.112.112.112">Quad9</option><option value="208.67.222.222,208.67.220.220">OpenDNS</option><option value="95.85.95.85,2.56.220.2">Gcore</option><option value="94.140.14.14,94.140.15.15">AdGuard DNS</option><option value="custom">Custom IPv4</option></select></label>
 <small id=vpsHint hidden>Use the VPS upstream IPv4 resolvers detected when saving. Private addresses must be reachable through the VPN.</small>
 <label id=dnsFields hidden>One or two IPv4 addresses, comma separated<input id=resolvers placeholder="1.1.1.1, 8.8.8.8"></label>
-<label>Tunneled domain (optional)<input id=tunnel maxlength=253 placeholder="vpn.example.com" autocomplete=off></label><small>Use a hostname without a port. Leave blank for the original VPN address. Applies to every client downloading this inbound.</small>
+<label>Tunneled domain or IP (optional)<input id=tunnel maxlength=253 placeholder="vpn.example.com" autocomplete=off></label><small>Use a hostname or IPv4 address without a port. Leave blank for the original VPN address. Applies to every client downloading this inbound.</small>
 <p id=inboundError class=warn role=alert></p>
 <div class=formActions><button type=button id=cancelInbound>Cancel</button><button id=submitInbound class=primary>Add inbound</button></div></form></dialog>
 <button id=transfer hidden>Backup &amp; restore</button><section id=list></section><section id=history hidden></section></div><div id=error role=alert></div></main>
@@ -410,7 +410,7 @@ async function share(u,rotate=false){
  $('shareTitle').textContent=u.name+' / Subscription'
  $('profileSource').textContent=u.external?'Custom .ovpn':'Managed Hades profiles'
  $('url').value=(result.origin||(data.demo?location.origin:'https://'+location.host))+'/#sub/'+result.link
- $('notice').textContent=rotate?'Previous link revoked.':''
+ $('notice').textContent=(rotate?'Previous link revoked. ':'')+(result.tunneled?'Tunneled HTTPS subscription. Verify reachability before sharing.':data.demo?'':'Direct link. To use a tunneled subscription, run sudo hades subscription status.')
  $('uploadProfile').value=''
  if(!$('share').open)$('share').showModal()
  }catch(err){($('share').open?$('notice'):$('error')).textContent=err.message}
@@ -532,6 +532,11 @@ async function transfer(importing){
 $('exportSubs').onclick=()=>transfer(false)
 $('importSubs').onclick=()=>transfer(true)
 if(typeof window!=='undefined')window.addEventListener('hashchange',()=>location.reload())
+if(typeof location!=='undefined'&&globalThis.subscriptionOnly&&!/^#sub\/[a-f0-9]{64}$/.test(location.hash)){
+ $('login').hidden=$('app').hidden=true
+ $('portal').hidden=false
+ $('portal').textContent='Open the private subscription link supplied by your VPN provider.'
+}
 if(typeof location!=='undefined'&&/^#sub\/[a-f0-9]{64}$/.test(location.hash)){
  key='sub:'+location.hash.slice(5)
  $('login').hidden=true

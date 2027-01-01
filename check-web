@@ -2,8 +2,12 @@
 set -eu
 cd /opt/hades
 port=$(./node -p "require('/var/lib/hades/web.json').port")
+subport=$(./node -p "require('/var/lib/hades/web.json').subscription?.localPort || ''")
+edge_ready(){
+  [[ -z $subport ]] || curl --noproxy '*' -kfSs --max-time 2 "https://127.0.0.1:$subport/health" 2>/dev/null | grep -q '"subscription":true'
+}
 for i in {1..20}; do
-  if curl --noproxy '*' -kfSs --max-time 2 "https://127.0.0.1:$port/health" 2>/dev/null | grep -q '"ok":true'; then exit 0; fi
+  if curl --noproxy '*' -kfSs --max-time 2 "https://127.0.0.1:$port/health" 2>/dev/null | grep -q '"ok":true' && edge_ready; then exit 0; fi
   sleep 1
 done
 echo 'HTTPS listener unavailable. Check sudo hades logs.' >&2

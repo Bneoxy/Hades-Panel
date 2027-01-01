@@ -1,4 +1,5 @@
 import os from 'node:os'
+import {isIPv4} from 'node:net'
 import fs from 'node:fs'
 import {randomBytes} from 'node:crypto'
 
@@ -77,9 +78,15 @@ export function domainName(value){
   return host
 }
 
+// A VPN endpoint can be a bare IPv4 or hostname, unlike an ACME domain.
+export function endpointHost(value){
+  if(typeof value==='string'&&isIPv4(value.trim()))return value.trim()
+  return domainName(value)
+}
+
 // Preserve original line endings, inline keys, comments and per-remote port/protocol.
 export function remoteHost(profile,value){
-  const domain=domainName(value)
+  const domain=endpointHost(value)
   if(!domain)return profile
   let block=''
   return profile.split(/(\r\n|\r|\n)/).map(line=>{
@@ -157,7 +164,7 @@ export function initInboundDomains(db){
     db.exec("CREATE TABLE inbound_domains(slot INTEGER PRIMARY KEY REFERENCES instances(slot) ON DELETE CASCADE,host TEXT NOT NULL)")
     if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tunnel_hosts'").get()){
       const global=db.prepare("SELECT host FROM tunnel_hosts WHERE owner='*'").get()
-      if(global?.host)db.prepare('INSERT INTO inbound_domains SELECT slot,? FROM instances').run(domainName(global.host))
+      if(global?.host)db.prepare('INSERT INTO inbound_domains SELECT slot,? FROM instances').run(endpointHost(global.host))
     }
     db.exec('COMMIT')
   }catch(e){db.exec('ROLLBACK');throw e}

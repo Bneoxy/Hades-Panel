@@ -114,20 +114,40 @@ case "${cmd,,}" in
  access) access_info;;
  ssl) domain_menu;;
  panel) panel_menu;;
+ subscription)
+  case "${2:-status}" in
+    status) settings subscription-status;;
+    enable)
+      [[ $# -ge 3 && $# -le 5 ]] || { echo 'Usage: sudo hades subscription enable PUBLIC_PORT [auto|HOST] [LOCAL_PORT]'; exit 1; }
+      echo 'Hades will restart. Existing VPN sessions may disconnect.'
+      apply_config subscription "$3" "${4:-auto}" "${5:-$3}"
+      ;;
+    disable) apply_config subscription off;;
+    *) echo 'Usage: sudo hades subscription status|enable PUBLIC_PORT [auto|HOST] [LOCAL_PORT]|disable'; exit 1;;
+  esac;;
  menu)
   while true; do
     access_info
     echo '1 Status   2 Customers   3 Instances   4 Logs   5 Restart   6 Backup'
-    echo '7 Panel settings and access   8 Add domain to panel   0 Exit'
+    echo '7 Panel settings and access   8 Add domain to panel   9 Subscription tunnel   0 Exit'
     read -rp 'Action [0]: ' option || exit 0
     case ${option,,} in
       1) "$0" status || true;; 2) "$0" users || true;; 3) "$0" ports || true;;
       4) "$0" logs || true;; 5) "$0" restart || true;; 6) "$0" backup || true;;
       8) domain_menu || echo "Domain setup failed. Check the messages above.";;
+      9)
+        settings subscription-status || true
+        read -rp 'Enable / update public subscription TCP port (blank to cancel, off to disable): ' subport
+        if [[ $subport == off ]]; then apply_config subscription off || true
+        elif [[ -n $subport ]]; then
+          read -rp 'Subscription hostname or IPv4 [auto]: ' subhost
+          read -rp "Local TCP port [$subport]: " sublocal
+          apply_config subscription "$subport" "${subhost:-auto}" "${sublocal:-$subport}" || true
+        fi;;
       7|p|panel) panel_menu;; 0|q|'') exit 0;; *) echo 'Unknown action';;
     esac
   done;;
- version) echo '0.11.1-alpha';;
+ version) echo '0.11.2-alpha';;
  diagnose)
   "$0" version
   sysctl net.ipv4.ip_forward net.ipv6.conf.all.forwarding || true
@@ -171,5 +191,5 @@ EOF
   tar czf - -C / var/lib/hades etc/openvpn/server opt/hades etc/systemd/system/hades.service usr/local/bin/hades etc/sysctl.d/90-hades.conf | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -out "$file"
   sha256sum "$file" > "$file.sha256"
   echo "$file";;
- *) echo 'hades [diagnose|ssl|panel|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
+ *) echo 'hades [diagnose|ssl|panel|subscription|access|status|logs|start|stop|restart|users|ports|backup|version]'; exit 1;;
 esac

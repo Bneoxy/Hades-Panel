@@ -1,4 +1,5 @@
 import {domainName} from './subscriptions.mjs'
+import {edgeHost,edgePort,edgeTls,subscriptionOrigin} from './subscription-edge.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import fs from 'node:fs'
@@ -78,27 +79,71 @@ export function trustedPair(domain,key,cert){
     Date.parse(leaf.validFrom)>Date.now()||Date.parse(leaf.validTo)<=Date.now())throw Error('Certificate mismatch or expired')
   return {domain,key,cert}
 }
-async function cli([op,arg,port]){
+async function cli([op,arg,port,localPort]){
   const old=fs.existsSync(path)?loadSettings():null
   if(op==='init'&&old)throw Error('Already configured')
   if(!old&&op!=='init')throw Error('Run the panel upgrade first')
   const c=old?{...old}:{user:'admin',setup:true}
+  if(op==='subscription'){
+    if(arg==='off'){
+      delete c.subscription
+      save(c,old)
+      return
+    }
+    const db=new DatabaseSync('/var/lib/hades/db',{readOnly:true})
+    let rows
+    try{
+      rows=db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot)").all()
+    }finally{db.close()}
+    const host=edgeHost(rows,fs.readFileSync('/etc/openvpn/server/client-common.txt','utf8'),c,port||'auto')
+    const external=edgePort(arg),local=edgePort(localPort||arg)
+    if(local===c.port||rows.some(x=>x.port===local&&x.proto==='tcp'))throw Error('Local subscription port conflicts with a panel or VPN listener')
+    if(local!==old.subscription?.localPort&&execFileSync('ss',['-Hlnt','sport = :'+local],{encoding:'utf8'}).trim())throw Error('Local TCP port already in use')
+    c.subscription={host,publicPort:external,localPort:local}
+    edgeTls(c)
+    save(c,old)
+    console.log('Customer URL: '+subscriptionOrigin(c.subscription)+'/')
+    console.log('On the tunnel server, forward TCP '+external+' -> 127.0.0.1:'+local+' on this VPS.')
+    console.log('Confirm public HTTPS access before sharing links.')
+    return
+  }
+  if(op==='subscription-status'){
+    if(!c.subscription){
+      const db=new DatabaseSync('/var/lib/hades/db',{readOnly:true})
+      try{
+        const rows=db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot)").all()
+        console.log('Detected tunnel host: '+edgeHost(rows,fs.readFileSync('/etc/openvpn/server/client-common.txt','utf8'),c))
+      }catch(err){console.log(err.message)}finally{db.close()}
+      console.log('Tunneled subscriptions are not enabled.')
+      return
+    }
+    console.log('Customer URL: '+subscriptionOrigin(c.subscription)+'/')
+    console.log('Forward TCP '+c.subscription.publicPort+' -> 127.0.0.1:'+c.subscription.localPort)
+    edgeTls(c)
+    console.log('Local certificate matches. Verify the public tunnel /health URL from outside.')
+    return
+  }
   if(op==='validate-domain'||op==='domain'||op==='renew'){
     if(op==='renew'&&(!c.domain||arg!=='/etc/letsencrypt/live/hades-'+c.domain))return
     const host=panelHostname(op==='renew'?c.domain:arg)
     if(op==='validate-domain'){console.log(host);return}
     const dir='/etc/letsencrypt/live/hades-'+host+'/'
     const pair=trustedPair(host,fs.readFileSync(dir+'privkey.pem','utf8'),fs.readFileSync(dir+'fullchain.pem','utf8'))
-    save({...c,...pair},old)
+    const next={...c,...pair}
+    if(op!=='renew'&&c.subscription)edgeTls(next)
+    save(next,old)
     return
   }
   if(op==='remove-domain'){
-    save({...c,...certificate(c.ip),domain:null},old)
+    const next={...c,...certificate(c.ip),domain:null}
+    if(c.subscription)edgeTls(next)
+    save(next,old)
     return
   }
   if(op==='info'){
     console.log('Panel URL       '+panelOrigin(c)+'/')
     console.log('Panel TCP port  '+c.port+' (allow in VPS and provider firewall)')
+    if(c.subscription)console.log('Subscription    '+subscriptionOrigin(c.subscription)+'/')
     console.log('Admin username  '+c.user)
     console.log(c.setup?'Password        admin (public default; change with sudo hades panel)':'Password        custom (reset via sudo hades panel)')
     console.log('Certificate     '+(c.domain?"Let's Encrypt":'Self-signed IP')+' / expires '+new X509Certificate(c.cert).validTo)
@@ -111,6 +156,7 @@ async function cli([op,arg,port]){
     const n=Number(op==='port'?arg:port)
     if(!Number.isInteger(n)||n<1024||n>65535)throw Error('Choose a TCP port from 1024 to 65535')
     if(n===old?.port)throw Error('Already using this port')
+    if(n===old?.subscription?.localPort)throw Error('Port reserved for subscriptions')
     if(fs.existsSync('/var/lib/hades/db')){
       const db=new DatabaseSync('/var/lib/hades/db',{readOnly:true})
       const conflict=db.prepare("SELECT slot FROM instances WHERE proto='tcp' AND port=?").get(n)
@@ -125,6 +171,7 @@ async function cli([op,arg,port]){
     c.user=arg
   }else if(op==='password')Object.assign(c,await password(fs.readFileSync(0,'utf8')))
   else if(op!=='ip')throw Error('Unknown option')
+  if(c.subscription)edgeTls(c)
   save(c,old)
 }
 if(process.argv[1]===import.meta.filename)cli(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1})

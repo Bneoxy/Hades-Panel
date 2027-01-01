@@ -44,6 +44,15 @@ export function managedConfig(body,x){
  const expected=config({...x,binding:'route',local,ipv6:body.includes('\nserver-ipv6 ')})
  return body===expected||(x.proto==='tcp'&&x.tuning!=='latency'&&body===expected.replace('proto tcp\n','proto tcp\ntcp-nodelay\n'))
 }
+// Adopt DNS drift only when every other directive still identifies our managed file.
+export function reconciledDns(body,x){
+ if(managedConfig(body,x))return x.dns
+ const lines=body.match(/^push "dhcp-option DNS [^"\n]+"$/gm)||[]
+ const dns=lines.map(line=>line.slice('push "dhcp-option DNS '.length,-1))
+ if(!dns.length||dns.length>2||!dns.every(isIPv4)||new Set(dns).size!==dns.length)return null
+ const candidate=dns.join(',')
+ return managedConfig(body,{...x,dns:candidate})?candidate:null
+}
 export function config({slot,proto,port,local,ipv6,binding='route',tuning='standard',dns="1.1.1.1,1.0.0.1"}){
 if(!dns.replace(/^vps:/,'').split(',').every(isIPv4))throw Error('Invalid DNS resolver')
 const flags=proto==='tcp'?(tuning==='latency'?'tcp-nodelay\n':''):

@@ -1,4 +1,4 @@
-# Hades Panel · 0.11.1-alpha
+# Hades Panel · 0.11.2-alpha
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
@@ -51,11 +51,65 @@ Change the factory administrator password before you share any links. Anyone wit
 
 The portable backup includes plan limits, usage counters, disabled status, login hashes, link tokens, listener protocols, ports, running states, tunneled domains and assignments. It excludes custom uploads, private keys, administrator settings and daily history. It is separate from the full terminal backup. Store this file privately because it includes live subscription tokens. Older encrypted files still require their original password on import. Imported accounts use managed profiles until replaced. Retry interrupted imports using the same backup.
 
+## Subscription access through your tunnel
+
+Use a distinct TCP port per Hades server on your shared public entry server. Only the
+customer subscription page, profile download API, public installers and health
+endpoint are served on this listener; admin login stays on the existing panel port.
+Subscription bearer tokens, users, quota counters and inbound assignments are unchanged.
+
+On the Hades VPS:
+
+```bash
+sudo hades subscription status
+sudo hades subscription enable 8788 auto
+```
+
+Auto detects a single enabled inbound's configured tunnel domain/IP, or the original
+profile endpoint if different from the panel address. If ambiguous, give an explicit
+hostname or IPv4 instead of `auto`. The selection is saved; repeat the command if it
+changes. A fourth argument after the host selects a different local port.
+
+HTTPS is mandatory. The chosen address must have a trusted certificate matching its
+hostname or IP. Hades uses the panel certificate if it matches and verifies against
+the VPS trust store, or reads `fullchain.pem` and `privkey.pem` under
+`/etc/letsencrypt/live/hades-subscription-HOST/`. Provision a valid certificate there
+before enabling (e.g. ACME DNS validation for a DNS hostname). Do not share links
+with browser certificate warnings. A bare IPv4 requires a trusted IP certificate.
+For external certificate renewal signal Hades with `sudo systemctl kill --kill-who=main --signal=HUP hades`
+(or restart Hades if the listener was unavailable on startup).
+
+On the entry server, add TCP `8788=127.0.0.1:8788` to the **existing** tunnel for this
+Hades VPS, preserving its VPN ports. Hades detects the endpoint and serves the local
+subscription listener, but cannot administer the remote server without authorization;
+it does not modify BackPack, Backhaul or FRP configs. Use another unique public port
+for each additional VPS. If using a hostname, its DNS must point to the entry server.
+Confirm `https://HOST:8788/health` returns `{"ok":true,"subscription":true}` from a customer's
+network without VPN. Recopy customer links in the panel: only their origin changes;
+the token stays the same. Previously shared direct links still work if reachable.
+Disable with `sudo hades subscription disable`. Enabling/disabling restarts Hades.
+
+## Automatic managed-file recovery
+
+On startup and inbound changes, Hades reconciles a valid manually changed DNS list
+with the database if the remaining OpenVPN configuration is recognized. Nyr Repair
+uses the same check. Unknown custom directives, port changes outside Hades and
+unrecognized config files are not overwritten automatically.
+
+At authenticated profile download, Hades verifies the active CA, certificate identity,
+key, current CRL and TLS-crypt material. A missing download bundle is reconstructed
+from existing valid files. A customer with no PKI record or key material can receive
+a new certificate under the existing CA. No account/link/usage changes are made.
+Missing or mismatched CA/server keys, revoked or incomplete recorded identities
+require administrator recovery from backup; Hades never silently rebuilds the CA or
+reissues revoked identities. If a replacement client certificate is generated,
+download and re-import that customer's profile. Logs and audit identify recovery results.
+
 ## Dashboard, clients and tunneled domains
 
 Use /dashboard for server health and /clients for customer administration. Share the private subscription URL for each client.
 
-Open Inbounds and choose Add inbound or Edit. Enter a bare hostname such as vpn.example.com under Tunneled domain. Clear it to use the original VPN address. Each listener uses its own hostname for future managed downloads by every client. Custom uploads and subscription URLs are unchanged. Configure DNS and tunneling separately. The previous global default migrates to existing inbounds once. Previous per-customer overrides no longer apply.
+Open Inbounds and choose Add inbound or Edit. Enter a bare hostname such as vpn.example.com or IPv4 address under Tunneled domain or IP. Clear it to use the original VPN address. Each listener uses its own hostname for future managed downloads by every client. Custom uploads are unchanged. Subscription routing is configured separately as described below. Configure DNS and VPN tunneling separately. The previous global default migrates to existing inbounds once. Previous per-customer overrides no longer apply.
 
 In Clients, choose Add or Edit to set Max simultaneous connections. New clients and older accounts without a limit start at 1. Set 0 for unlimited, subject to server capacity. All active TCP and UDP sessions for that client count together. Lowering a limit blocks new sessions until the count drops below it. Use Disconnect to end existing sessions immediately. These settings apply to managed VPN connections only.
 

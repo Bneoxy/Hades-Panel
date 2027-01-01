@@ -1,12 +1,14 @@
-import {hostMonitor,subscriptions,managedProfile,domainName,initInboundDomains} from './subscriptions.mjs'
+import {hostMonitor,subscriptions,managedProfile,endpointHost,initInboundDomains} from './subscriptions.mjs'
 import https from 'node:https'
 import {loadSettings,sessions,panelOrigin} from './settings.mjs'
-import {available,service,rebind,repairNyr,vpsDns,routes} from './instances.mjs'
+import {available,service,rebind,repairNyr,vpsDns,routes,reconciledDns} from './instances.mjs'
+import {clientBundle} from './certificates.mjs'
+import {edgeTls,edgeAllowed,subscriptionOrigin} from './subscription-edge.mjs'
 import fs from 'node:fs'
 import net from 'node:net'
 import http from 'node:http'
 import {fork,execFileSync as run} from 'node:child_process'
-import {randomBytes,createHash} from 'node:crypto'
+import {randomBytes,createHash,X509Certificate} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 const token=()=>randomBytes(32).toString('hex'), hash=s=>createHash('sha256').update(s).digest('hex')
 const read=p=>fs.readFileSync(p,'utf8')
@@ -27,7 +29,7 @@ function web(tls){
  const attempts=new Map()
  const pending=new Map(), html=read('index.html')
  process.on('message',({id,result})=>pending.get(id)?.(result))
- const serve=async(req,res)=>{
+ const serve=async(req,res,edge=false)=>{
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
@@ -59,34 +61,45 @@ function web(tls){
    res.setHeader('Content-Type','image/jpeg')
    return fs.createReadStream('vpn.jpg').on('error',()=>res.destroy()).pipe(res)
  }
- if(req.url==='/health'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true}))}
- if(['/','/dashboard','/clients','/inbounds','/traffic','/activity'].includes(req.url)&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(html)}
+ if(req.url==='/health'&&req.method==='GET'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(edge?{ok:true,subscription:true}:{ok:true}))}
+ if((edge?req.url==='/':['/','/dashboard','/clients','/inbounds','/traffic','/activity'].includes(req.url))&&req.method==='GET'){res.setHeader('Content-Type','text/html');return res.end(edge?html.replace('<script>','<script>globalThis.subscriptionOnly=true;'):html)}
  if(req.url!=='/api'||req.method!=='POST'||!req.headers.authorization||pending.size>100)return res.writeHead(403).end()
  try{
  if(attempts.size>5000)attempts.clear()
- const source=req.socket.remoteAddress, minute=Math.floor(Date.now()/60000)
+ const source=(edge?'subscription:':'panel:')+req.socket.remoteAddress, minute=Math.floor(Date.now()/60000)
  const count=attempts.get(source)
  if(count?.minute===minute&&count.n>=12)return res.writeHead(429).end(JSON.stringify({error:'Too many failures. Try again next minute.'}))
  req.setEncoding('utf8')
  let body=''
  for await(const chunk of req){body+=chunk;if(body.length>145000)throw Error()}
+ const p=JSON.parse(body)
+ if(edge&&!edgeAllowed(req.headers.authorization,p))return res.writeHead(403).end(JSON.stringify({error:'Forbidden'}))
  const id=token()
  const result=await new Promise(resolve=>{
  const timer=setTimeout(()=>{pending.delete(id);resolve({error:'Timeout'})},30000)
  pending.set(id,x=>{clearTimeout(timer);pending.delete(id);resolve(x)})
- process.send({id,key:req.headers.authorization,p:JSON.parse(body)})
+ process.send({id,key:req.headers.authorization,p,edge})
  })
  if(result.error?.startsWith('Invalid'))attempts.set(source,{minute,n:count?.minute===minute?count.n+1:1})
  res.setHeader('Content-Type','application/json')
  res.end(JSON.stringify(result))
  }catch{res.writeHead(400).end()}
  }
- const server=tls?https.createServer({key:tls.key,cert:tls.cert,minVersion:'TLSv1.2'},serve):http.createServer(serve)
- if(tls)process.on('message',msg=>{if(msg.renew)server.setSecureContext(msg.renew)})
- server.requestTimeout=15000
- server.headersTimeout=10000
- server.maxConnections=150
- server.listen(tls?.port||8787,tls?'0.0.0.0':'127.0.0.1')
+ const listener=(pair,edge=false)=>{
+   const handler=(req,res)=>serve(req,res,edge)
+   const server=pair?https.createServer({key:pair.key,cert:pair.cert,minVersion:'TLSv1.2'},handler):http.createServer(handler)
+   server.requestTimeout=15000
+   server.headersTimeout=10000
+   server.maxConnections=150
+   server.listen(pair?.port||8787,edge||!pair?'127.0.0.1':'0.0.0.0')
+   return server
+ }
+ const server=listener(tls)
+ const edge=tls?.edge?listener(tls.edge,true):null
+ if(tls)process.on('message',msg=>{
+  if(msg.renew)server.setSecureContext(msg.renew)
+  if(edge&&msg.edgeRenew)edge.setSecureContext(msg.edgeRenew)
+ })
 }
 export function main(test=false){
  const demo=test||process.argv.includes("--demo")
@@ -95,6 +108,8 @@ export function main(test=false){
  if(demo&&!test&&!fs.existsSync(home+'admin'))fs.writeFileSync(home+'admin',token()+'\n',{mode:0o600})
  const settings=demo?null:loadSettings()
  const auth=demo?null:sessions(settings)
+ let subscription=null
+ if(settings?.subscription)try{subscription=edgeTls(settings)}catch(err){console.error('Subscription endpoint unavailable:',err.message)}
  const admin=test||!demo?token():read(home+'admin').trim()
  if(demo&&!test)console.log('Demo http://127.0.0.1:8787',admin)
  const db=new DatabaseSync(test?":memory:":home+'db')
@@ -135,6 +150,17 @@ export function main(test=false){
    db.prepare("UPDATE instances SET dns=? WHERE dns='vps'").run(defaultDns())
  initInboundDomains(db)
  const instances=()=>db.prepare("SELECT instances.*,coalesce(inbound_domains.host,'') AS tunnel FROM instances LEFT JOIN inbound_domains USING(slot) ORDER BY slot").all().map(row=>({...row,...network}))
+ // Reconcile known, structurally intact DNS edits; do not adopt arbitrary configs.
+ function syncDns(x){
+  if(demo)return x
+  const path=dir+'hades'+x.slot+'.conf'
+  if(!fs.existsSync(path))return x
+  const dns=reconciledDns(read(path),x)
+  if(dns===null||dns===x.dns)return x
+  db.prepare('UPDATE instances SET dns=? WHERE slot=?').run(dns,x.slot)
+  console.info('Reconciled managed DNS on inbound',x.slot)
+  return {...x,dns}
+ }
  const setHost=(slot,host)=>db.prepare('INSERT OR REPLACE INTO inbound_domains VALUES(?,?)').run(slot,host)
  const endpointKey=x=>x.proto+':'+x.port
  const assignments=user=>user.inboundKeys==null?instances().map(endpointKey):JSON.parse(user.inboundKeys)
@@ -241,7 +267,7 @@ export function main(test=false){
  }catch{s.destroy()}
  })
  }).listen(runtime+'events',()=>{fs.chownSync(runtime+'events',+run('id',['-u','nobody']),0);fs.chmodSync(runtime+'events',0o600)})
- for(const x of instances())if(x.enabled)try{service(x,'start')}catch(err){console.error('Failed to start instance',x.slot,err.message)}
+ for(const x of instances())if(x.enabled)try{service(syncDns(x),'start')}catch(err){console.error('Failed to start instance',x.slot,err.message)}
  setInterval(()=>instances().filter(x=>x.enabled).forEach(({slot})=>control(slot,'status 3',data=>recordStatus(slot,data))),3000)
  }
  function recordStatus(slot,data){
@@ -277,7 +303,7 @@ export function main(test=false){
  }
  seen.set(slot,active);last.set(slot,now())
  }
- function rsa(...args){run('./easyrsa',['--batch',...args],{cwd:dir+'easy-rsa',timeout:25000,stdio:'ignore'})}
+ function rsa(...args){run('./easyrsa',['--batch',...args],{cwd:dir+'easy-rsa',env:{...process.env,EASYRSA_PKI:dir+'easy-rsa/pki'},timeout:25000,stdio:'ignore'})}
  function api(key,p){
  const root=demo?key===admin:auth.accepted(key)
  const subscriber=typeof key==='string'&&key.startsWith('sub:')?links.find(key.slice(4)):null
@@ -328,7 +354,8 @@ export function main(test=false){
  if(root&&['link','rotateLink','replaceProfile'].includes(p.action)){
    if(!u)return {error:'Customer unavailable'}
    if(p.action==='replaceProfile')return links.replace(u.id,p.profile)
-   return {origin:settings?.domain?panelOrigin(settings):undefined,link:links.issue(u.id,p.action==='rotateLink')}
+   if(settings?.subscription&&(!subscription||Date.parse(new X509Certificate(subscription.cert).validTo)<=Date.now()))return {error:'Subscription TLS unavailable. Run sudo hades subscription status.'}
+   return {origin:subscription?subscriptionOrigin(settings.subscription):settings?.domain?panelOrigin(settings):undefined,tunneled:!!subscription,link:links.issue(u.id,p.action==='rotateLink')}
  }
  if(subscriber&&p.action==='list'){
    return {subscription:true,name:u.name,used:u.up+u.down,cap:u.cap,exp:u.exp,limit:reason(u),external:!!links.lookup(u.id)?.replacement,demo,
@@ -342,7 +369,7 @@ export function main(test=false){
    if(!endpoint||endpoint.slot!==p.slot||!endpoint.enabled||endpoint.tuning!=='nyr'||protocol!=='tcp')return {error:'Select an active Nyr TCP inbound'}
    if(demo)return {error:'Requires a live VPN server'}
    try{
-     const changed=repairNyr(endpoint,()=>db.prepare("UPDATE instances SET binding='all' WHERE slot=?").run(endpoint.slot))
+     const changed=repairNyr(syncDns(endpoint),()=>db.prepare("UPDATE instances SET binding='all' WHERE slot=?").run(endpoint.slot))
      if(changed){
        for(const [sid,x] of activePeers)if(x.slot===endpoint.slot)activePeers.delete(sid)
        seen.delete(endpoint.slot);last.delete(endpoint.slot)
@@ -357,14 +384,24 @@ export function main(test=false){
   if(replacement)return {profile:replacement}
  }
  if(!u||reason(u)||!endpoint?.enabled||!allowed(u,endpoint)||demo)return {error:'Profile unavailable'}
- return {profile:managedProfile(template,protocol,port,endpoint.tunnel,read(dir+'easy-rsa/pki/inline/private/'+u.id+'.inline'))}
+ try{
+   const bundle=clientBundle(dir,u.id,id=>rsa('--days=3650','build-client-full',id,'nopass'))
+   if(bundle.repaired){
+     db.prepare('INSERT INTO audit VALUES(?,?,?)').run(now(),'Repair client certificate',u.id)
+     console.info('Repaired client certificate bundle:',u.id)
+   }
+   return {profile:managedProfile(template,protocol,port,endpoint.tunnel,bundle.inline)}
+ }catch(err){
+   console.error('Client PKI recovery failed:',u.id,err.message)
+   return {error:'Client certificate unavailable. Contact your provider to check the VPN PKI.'}
+ }
  }
  let issued
  if(root&&p.action==='domain')return {error:'Use inbound settings'}
  if(root&&p.action==='port'){
  let tunnel
- try{tunnel=domainName(p.tunnel??'')}catch{return {error:'Enter a hostname only, such as vpn.example.com, or leave blank.'}}
- if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
+ try{tunnel=endpointHost(p.tunnel??'')}catch{return {error:'Enter a hostname or IPv4 address without a port, or leave blank.'}}
+ if(!Number.isInteger(port)||port<1||port>65535||port===(settings?.port??8787)||port===settings?.subscription?.localPort||!['udp','tcp'].includes(protocol))return {error:'Invalid endpoint'}
  if(p.remove&&endpoint&&db.prepare('SELECT inboundKeys FROM users WHERE inboundKeys IS NOT NULL').all().some(row=>allowed(row,endpoint)))return {error:'Reassign clients using this inbound before removing it.'}
  let dns=p.dns===undefined?'1.1.1.1,1.0.0.1':p.dns
  if(dns==='vps'){
@@ -375,9 +412,10 @@ export function main(test=false){
  if(p.binding!==undefined&&!['route','all'].includes(p.binding))return {error:'Invalid listener address'}
  if(p.tuning!==undefined&&!['standard','nyr',...(protocol==='tcp'?['latency']:['fast','small'])].includes(p.tuning))return {error:'Invalid performance setting'}
  if(p.editInbound){
- const old=instances().find(x=>x.slot===p.slot)
+ let old=instances().find(x=>x.slot===p.slot)
  if(!old||old.proto!==p.previousProto||old.port!==p.previousPort)return {error:'Inbound changed. Refresh and retry.'}
  if(endpoint&&endpoint.slot!==old.slot)return {error:'Endpoint exists'}
+ old=syncDns(old)
  const tuning=p.tuning??(protocol===old.proto?old.tuning:'standard')
  const binding=p.binding??old.binding
  if(endpoint&&binding===old.binding&&tuning===old.tuning&&(p.dns===undefined||dns===old.dns))setHost(old.slot,tunnel)
@@ -413,7 +451,7 @@ export function main(test=false){
  }else if(p.remove||p.toggle){
  if(!endpoint||p.remove&&endpoint.slot===8)return {error:'Primary instance cannot be removed'}
  if(!demo&&!endpoint.enabled&&!p.remove&&!available(endpoint.slot,protocol,port))return {error:'Port or subnet busy'}
- if(!demo)service(endpoint,p.remove?'remove':endpoint.enabled?'stop':'start')
+ if(!demo)service(syncDns(endpoint),p.remove?'remove':endpoint.enabled?'stop':'start')
  for(const [sid,x] of activePeers)if(x.slot===endpoint.slot)activePeers.delete(sid)
  seen.delete(endpoint.slot);last.delete(endpoint.slot)
  db.prepare(p.remove?'DELETE FROM instances WHERE slot=?':'UPDATE instances SET enabled=1-enabled WHERE slot=?').run(endpoint.slot)
@@ -519,16 +557,25 @@ export function main(test=false){
  }
  if(test)return {admin,api,meter,one,recordStatus,admit,depart}
  const child=fork(import.meta.filename,['web'],demo?{}:{uid:+run('id',['-u','hadesweb']),gid:+run('id',['-g','hadesweb'])})
- child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port}:false)
+ const hasEdgeListener=!!subscription
+ child.send(settings?{key:settings.key,cert:settings.cert,port:settings.port,edge:subscription}:false)
  child.on('exit',()=>process.exit(1))
  if(settings)process.on('SIGHUP',()=>{
    try{
     const c=loadSettings()
     if(c.domain&&c.domain===settings.domain&&c.port===settings.port)child.send({renew:{key:c.key,cert:c.cert}})
+    if(settings.subscription&&JSON.stringify(c.subscription)===JSON.stringify(settings.subscription)){
+      try{
+       const renewed=edgeTls(c)
+       if(hasEdgeListener&&renewed)child.send({edgeRenew:{key:renewed.key,cert:renewed.cert}})
+       subscription=hasEdgeListener?renewed:null
+      }catch(err){subscription=null;console.error('Subscription TLS renewal unavailable:',err.message)}
+    }
    }catch{console.error('Unable to reload panel certificate')}
  })
- child.on('message',async({id,key,p})=>{
+ child.on('message',async({id,key,p,edge})=>{
  try{
+  if(edge&&!edgeAllowed(key,p))return child.send({id,result:{error:'Forbidden'}})
   if(auth&&p?.action==='login'){
     const result=await auth.login(p)
     child.send({id,result})
@@ -536,6 +583,6 @@ export function main(test=false){
     auth.logout(key)
     child.send({id,result:{ok:true}})
   }else child.send({id,result:api(key,p)})
- }catch{child.send({id,result:{error:'Operation failed. Check service logs.'}})}
+ }catch(err){console.error('Hades API operation failed:',err.message);child.send({id,result:{error:'Operation failed. Check service logs.'}})}
  })
 }
