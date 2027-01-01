@@ -2,6 +2,9 @@
 
 Single-host OpenVPN customer manager. Adapted from [Nyr/openvpn-install](https://github.com/Nyr/openvpn-install) under the MIT license. This release is for development and disposable staging only.
 
+
+**Need customer subscriptions accessible without first connecting to OpenVPN?** See the [Automatic subscription tunnel setup guide](SUBSCRIPTION_TUNNEL.md).
+
 ## Install on a fresh test VPS
 
 Run this in an interactive SSH terminal on Debian or Ubuntu with Bash, curl, tar, systemd and TUN. Use root or a user with sudo access.
@@ -150,6 +153,8 @@ In Inbounds > Edit, Listen on defaults to the VPS route address for new listener
 Performance defaults to Standard. TCP Low latency enables tcp-nodelay on the server and pushes it to compatible clients. UDP Fast I/O enables fast-io. UDP Smaller TCP segments applies mssfix 1360 on the server for TCP transfers inside a UDP tunnel. Try one mode at a time and compare ping under load, throughput and loss on the same connection. Changing modes restarts the running inbound. Switch back to Standard if results worsen. No client file changes are required when the protocol and endpoint stay the same.
 
 ## Automatic subscription relay through BackPack (0.11.3-alpha)
+
+For a complete step-by-step installation, Cloudflare DNS setup, and troubleshooting, see [SUBSCRIPTION_TUNNEL.md](SUBSCRIPTION_TUNNEL.md).
 
 Set this up **once on the Iran gateway**, not on each Kharej VPS. The gateway must
 have BackPack, Python 3.11+, nginx, curl, iproute2 and OpenSSL. Use a DNS-only
